@@ -4,7 +4,7 @@ Aplikasi manajemen proyek kanban (ala Trello) yang berjalan lokal.
 Frontend HTML/CSS/JS, backend Go, database SQLite, jendela WebView.
 Brief lengkap: `../BRIEF-Aplikasi-Manajemen-Proyek.md`.
 
-**Status: fase 14 (tahap 2B berjalan).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
+**Status: versi 1.1.0 (fase 0–15 selesai).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
 Klik kartu untuk membuka **detail kartu**: judul, label berwarna (per board), tenggat, deskripsi, dan checklist
 dengan progres. Kartu di papan menampilkan label, tenggat (merah bila lewat), dan progres checklist.
 Fase 4 menambah: **pencarian kartu** per board (judul, deskripsi, item checklist; tombol `/`), pintasan keyboard
@@ -41,6 +41,12 @@ Fase 12: tiap item checklist bisa punya **deskripsi panjang** (maks. 5000 karakt
 Tombol 📝 di baris item membuka editor Edit/Simpan/Batal yang sama dengan deskripsi kartu; item yang punya deskripsi
 menampilkan satu baris pratinjau. Ada migrasi baru `0004_item_description.sql` (otomatis dijalankan saat aplikasi dibuka;
 data lama aman, deskripsi awalnya kosong).
+Fase 13: item dan checklist bisa **diduplikat**. Tombol ⋯ di baris item membuka menu (Duplikat, Pindah ke…); tombol ⧉ di
+kepala checklist menyalin seluruh checklist beserta itemnya ("{judul} (salinan)"). Salinan tidak membawa tanggal dan
+tidak berstatus selesai, jadi pekerjaan yang sama tidak terhitung dua kali di dasbor.
+Fase 14: **item bisa dipindah antar checklist** dalam satu kartu: seret pegangan ⋮⋮ di kiri baris, atau pakai menu ⋯ →
+"Pindah ke: {checklist}". Teks, deskripsi, tanggal, dan status selesai ikut terbawa.
+Fase 15 merilis **versi 1.1.0** setelah regresi penuh dan uji kartu besar (600 item dalam 6 checklist terbuka <1 detik).
 Pakai aplikasi ±1 minggu untuk proyek nyata, lalu catat keluhan. Sisa ide ada di BRIEF bagian 5 (tahap 2 dan 3).
 
 ## Prasyarat (Windows)
