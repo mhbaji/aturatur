@@ -4,6 +4,7 @@
 //   const ed = createDescriptionEditor({ value, max, label, onSave });
 //   ed.el          the element to put in the page
 //   ed.isDirty()   true while the editor is open with unsaved changes
+//   ed.edit()      switch to edit mode (e.g. when the field is empty and was just opened)
 //
 // onSave(newValue) must resolve to true when the text was stored; on false the
 // editor stays open so nothing typed is lost.
@@ -65,7 +66,7 @@
     }
 
     renderView();
-    return { el: root, isDirty: () => editing && area !== null && area.value !== saved };
+    return { el: root, isDirty: () => editing && area !== null && area.value !== saved, edit: () => { if (!editing) renderEdit(); } };
   }
 
   window.createDescriptionEditor = createDescriptionEditor;

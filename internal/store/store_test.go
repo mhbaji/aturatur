@@ -1060,3 +1060,51 @@ func TestLargeDataset(t *testing.T) {
 		return err
 	})
 }
+
+func TestItemDescription(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	b, _ := s.CreateBoard(ctx, "B")
+	l, _ := s.CreateList(ctx, b.ID, "L")
+	c, _ := s.CreateCard(ctx, l.ID, "C")
+	k, _ := s.CreateChecklist(ctx, c.ID, "k")
+	it, err := s.CreateItem(ctx, k.ID, "Solder header")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if it.Description != "" {
+		t.Fatalf("new item starts without a description: %q", it.Description)
+	}
+
+	text := "Pakai timah 0,8 mm.\nUrutan: GND dulu, lalu VCC."
+	it, err = s.UpdateItem(ctx, it.ID, store.ItemPatch{Description: &text})
+	if err != nil || it.Description != text || it.Text != "Solder header" {
+		t.Fatalf("set: %+v %v", it, err)
+	}
+	// patching something else leaves the description alone
+	yes := true
+	it, err = s.UpdateItem(ctx, it.ID, store.ItemPatch{Done: &yes})
+	if err != nil || it.Description != text || !it.Done {
+		t.Fatalf("other field: %+v %v", it, err)
+	}
+	// it comes back with the card detail
+	d, err := s.GetCardDetail(ctx, c.ID)
+	if err != nil || len(d.Checklists) != 1 || len(d.Checklists[0].Items) != 1 || d.Checklists[0].Items[0].Description != text {
+		t.Fatalf("detail: %+v %v", d, err)
+	}
+	// limit counts characters, not bytes: 5000 multi-byte characters are fine, 5001 are not
+	ok := strings.Repeat("é", 5000)
+	if _, err := s.UpdateItem(ctx, it.ID, store.ItemPatch{Description: &ok}); err != nil {
+		t.Fatalf("5000 chars: %v", err)
+	}
+	tooLong := ok + "é"
+	if _, err := s.UpdateItem(ctx, it.ID, store.ItemPatch{Description: &tooLong}); !errors.Is(err, store.ErrInvalidDescription) {
+		t.Fatalf("5001 chars: %v", err)
+	}
+	// clear
+	empty := ""
+	it, err = s.UpdateItem(ctx, it.ID, store.ItemPatch{Description: &empty})
+	if err != nil || it.Description != "" {
+		t.Fatalf("clear: %+v %v", it, err)
+	}
+}

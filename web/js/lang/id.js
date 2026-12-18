@@ -111,6 +111,7 @@ window.LANG_ID = {
   "modal.on_hold": "Ditunda",
   "modal.done_at": "Selesai pada {date}",
   "item.dates": "Atur tanggal item",
+  "item.description": "Deskripsi item",
   "status.not_started": "Belum mulai",
   "status.in_progress": "Berjalan",
   "status.done": "Selesai",

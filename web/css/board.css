@@ -228,13 +228,18 @@ kbd {
 .item-body { flex: 1; min-width: 0; }
 .item-dates { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .item-dates[hidden] { display: none; }
-.item-dates-btn {
+.item-dates-btn, .item-desc-btn {
   flex: none; padding: 1px 6px; font: inherit; font-size: 12px; color: var(--muted);
   background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer;
 }
-.item-dates-btn.is-empty { visibility: hidden; }
-.check-item:hover .item-dates-btn, .check-item:focus-within .item-dates-btn { visibility: visible; }
-.item-dates-btn:hover { border-color: var(--border); }
+.item-dates-btn.is-empty, .item-desc-btn.is-empty { visibility: hidden; }
+.check-item:hover .item-dates-btn, .check-item:focus-within .item-dates-btn,
+.check-item:hover .item-desc-btn, .check-item:focus-within .item-desc-btn { visibility: visible; }
+.item-dates-btn:hover, .item-desc-btn:hover { border-color: var(--border); }
+.item-desc-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.item-desc { margin-top: 4px; }
+.item-desc[hidden], .item-desc-preview[hidden] { display: none; }
+.item-desc .desc-view { background: var(--surface); }
 .item-dates-btn.is-overdue { color: #fff; background: var(--danger); }
 
 /* ---- card menu & move dialog ---- */

@@ -775,3 +775,31 @@ func TestDashboardEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestItemDescriptionPatch(t *testing.T) {
+	var got store.ItemPatch
+	var fail error
+	h := newDetailAPI(detailFake{updateItem: func(id int64, p store.ItemPatch) (store.CheckItem, error) {
+		got = p
+		return store.CheckItem{ID: id, Text: "x", Description: "uraian\nbaris dua"}, fail
+	}})
+
+	rec := do(h, "PATCH", "/api/items/3", `{"description":"uraian\nbaris dua"}`)
+	if rec.Code != http.StatusOK || got.Description == nil || *got.Description != "uraian\nbaris dua" || got.Text != nil || got.Done != nil {
+		t.Fatalf("patch: %d %s %+v", rec.Code, rec.Body, got)
+	}
+	if !strings.Contains(rec.Body.String(), `"description":"uraian\nbaris dua"`) {
+		t.Fatalf("response must carry the description: %s", rec.Body)
+	}
+	// clearing is an explicit empty string; an absent field leaves it alone
+	if rec := do(h, "PATCH", "/api/items/3", `{"description":""}`); rec.Code != http.StatusOK || got.Description == nil || *got.Description != "" {
+		t.Fatalf("clear: %d %+v", rec.Code, got)
+	}
+	if rec := do(h, "PATCH", "/api/items/3", `{"done":true}`); rec.Code != http.StatusOK || got.Description != nil {
+		t.Fatalf("absent: %d %+v", rec.Code, got)
+	}
+	fail = store.ErrInvalidDescription
+	if rec := do(h, "PATCH", "/api/items/3", `{"description":"x"}`); rec.Code != http.StatusBadRequest || errCode(t, rec) != "invalid_description" {
+		t.Fatalf("too long: %d %s", rec.Code, rec.Body)
+	}
+}

@@ -324,8 +324,43 @@
         summary.addEventListener("click", () => { datesBox.hidden = !datesBox.hidden; });
         showSummary();
 
+        // long description: a preview line, a 📝 button, and a panel with the shared Edit/Save editor
+        const preview = h("div", { class: "item-desc-preview muted small", hidden: true });
+        const panel = h("div", { class: "item-desc", hidden: true });
+        const descBtn = h("button", { class: "item-desc-btn", type: "button", text: "📝", "aria-expanded": "false" });
+        const editor = window.createDescriptionEditor({
+          value: item.description, max: 5000, label: t("item.description"),
+          onSave: async (value) => {
+            try {
+              const updated = await api.patch("/api/items/" + item.id, { description: value });
+              item.description = updated.description;
+              showDescription();
+              return true;
+            } catch (err) { reportError(err); return false; }
+          },
+        });
+        editors.push(editor);
+        panel.append(editor.el);
+        function showDescription() {
+          const lines = (item.description || "").split("\n");
+          preview.textContent = lines[0] + (lines.length > 1 ? " …" : "");
+          preview.hidden = !item.description || !panel.hidden;
+          descBtn.classList.toggle("is-empty", !item.description);
+          descBtn.title = t("item.description");
+          descBtn.setAttribute("aria-label", t("item.description"));
+        }
+        function togglePanel() {
+          panel.hidden = !panel.hidden;
+          descBtn.setAttribute("aria-expanded", panel.hidden ? "false" : "true");
+          showDescription();
+          if (!panel.hidden && !item.description) editor.edit();
+        }
+        descBtn.addEventListener("click", togglePanel);
+        preview.addEventListener("click", togglePanel);
+        showDescription();
+
         const row = h("div", { class: "check-item" + (item.done ? " is-done" : "") },
-          check, h("div", { class: "item-body" }, text, datesBox), summary, remove);
+          check, h("div", { class: "item-body" }, text, preview, panel, datesBox), descBtn, summary, remove);
         return row;
       }
       k.items.forEach((i) => items.append(renderItem(i)));
@@ -430,7 +465,7 @@
     dialog.addEventListener("close", () => dialog.remove());
     // Closing with unsaved text asks first; the text is never dropped silently.
     async function requestClose() {
-      if (editors.some((ed) => ed.isDirty()) &&
+      if (editors.some((ed) => ed.el.isConnected && ed.isDirty()) &&
           !(await confirmDialog(t("modal.discard_confirm"), t("common.discard"), t("common.back")))) return;
       dialog.close();
     }

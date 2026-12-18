@@ -13,6 +13,7 @@ const (
 	maxLabelName     = 50
 	maxChecklistName = 200
 	maxItemText      = 500
+	maxItemDesc      = 5000
 )
 
 var colorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -28,6 +29,7 @@ type CheckItem struct {
 	ID          int64   `json:"id"`
 	ChecklistID int64   `json:"checklist_id"`
 	Text        string  `json:"text"`
+	Description string  `json:"description"`
 	Done        bool    `json:"done"`
 	StartDate   *string `json:"start_date"`
 	DueDate     *string `json:"due_date"`
@@ -36,11 +38,11 @@ type CheckItem struct {
 	Position    float64 `json:"position"`
 }
 
-const itemCols = `id, checklist_id, text, done, start_date, due_date, done_at, position`
+const itemCols = `id, checklist_id, text, description, done, start_date, due_date, done_at, position`
 
 func scanItem(row interface{ Scan(...any) error }) (CheckItem, error) {
 	var it CheckItem
-	err := row.Scan(&it.ID, &it.ChecklistID, &it.Text, &it.Done, &it.StartDate, &it.DueDate, &it.DoneAt, &it.Position)
+	err := row.Scan(&it.ID, &it.ChecklistID, &it.Text, &it.Description, &it.Done, &it.StartDate, &it.DueDate, &it.DoneAt, &it.Position)
 	it.Status = statusOf(it.Done, false, it.StartDate, Today())
 	return it, err
 }
@@ -71,10 +73,11 @@ type LabelPatch struct {
 }
 
 type ItemPatch struct {
-	Text      *string        `json:"text"`
-	Done      *bool          `json:"done"`
-	StartDate OptionalString `json:"start_date"` // absent = keep, null = clear
-	DueDate   OptionalString `json:"due_date"`
+	Text        *string        `json:"text"`
+	Description *string        `json:"description"`
+	Done        *bool          `json:"done"`
+	StartDate   OptionalString `json:"start_date"` // absent = keep, null = clear
+	DueDate     OptionalString `json:"due_date"`
 }
 
 // ---------- board-level helpers used by GetBoardFull ----------
@@ -240,7 +243,7 @@ func (s *Store) GetCardDetail(ctx context.Context, id int64) (CardDetail, error)
 	out.Card.AttachmentCount = int64(len(out.Attachments))
 
 	rows, err = s.db.QueryContext(ctx,
-		`SELECT i.id, i.checklist_id, i.text, i.done, i.start_date, i.due_date, i.done_at, i.position
+		`SELECT i.id, i.checklist_id, i.text, i.description, i.done, i.start_date, i.due_date, i.done_at, i.position
 		   FROM check_items i JOIN checklists k ON k.id = i.checklist_id
 		  WHERE k.card_id = ? ORDER BY i.position, i.id`, id)
 	if err != nil {
@@ -426,6 +429,9 @@ func (s *Store) UpdateItem(ctx context.Context, id int64, p ItemPatch) (CheckIte
 	if err != nil {
 		return CheckItem{}, err
 	}
+	if p.Description != nil && utf8.RuneCountInString(*p.Description) > maxItemDesc {
+		return CheckItem{}, ErrInvalidDescription
+	}
 	if p.StartDate.Set && p.StartDate.Value != nil && !validDate(*p.StartDate.Value) ||
 		p.DueDate.Set && p.DueDate.Value != nil && !validDate(*p.DueDate.Value) {
 		return CheckItem{}, ErrInvalidDate
@@ -455,9 +461,10 @@ func (s *Store) UpdateItem(ctx context.Context, id int64, p ItemPatch) (CheckIte
 		                       WHEN ?6 = 1 AND done = 0 THEN `+nowSQL+`
 		                       WHEN ?6 = 0 THEN NULL
 		                       ELSE done_at END,
-		        done = COALESCE(?6, done)
+		        done = COALESCE(?6, done),
+		        description = COALESCE(?8, description)
 		  WHERE id = ?7 RETURNING `+itemCols,
-		text, p.StartDate.Set, p.StartDate.Value, p.DueDate.Set, p.DueDate.Value, p.Done, id))
+		text, p.StartDate.Set, p.StartDate.Value, p.DueDate.Set, p.DueDate.Value, p.Done, id, p.Description))
 	if err != nil {
 		return CheckItem{}, notFoundIfNoRows(err)
 	}

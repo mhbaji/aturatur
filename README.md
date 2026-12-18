@@ -4,7 +4,7 @@ Aplikasi manajemen proyek kanban (ala Trello) yang berjalan lokal.
 Frontend HTML/CSS/JS, backend Go, database SQLite, jendela WebView.
 Brief lengkap: `../BRIEF-Aplikasi-Manajemen-Proyek.md`.
 
-**Status: fase 11 (tahap 2B berjalan).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
+**Status: fase 12 (tahap 2B berjalan).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
 Klik kartu untuk membuka **detail kartu**: judul, label berwarna (per board), tenggat, deskripsi, dan checklist
 dengan progres. Kartu di papan menampilkan label, tenggat (merah bila lewat), dan progres checklist.
 Fase 4 menambah: **pencarian kartu** per board (judul, deskripsi, item checklist; tombol `/`), pintasan keyboard
@@ -37,6 +37,10 @@ Fase 11 (tahap 2B, lihat `../RENCANA-Pengembangan-Tahap-2B.md`): bagian Label di
 "Label" diklik (label terpasang tetap terlihat di sampingnya); deskripsi kartu disimpan lewat tombol Edit/Simpan/Batal
 (Ctrl+Enter menyimpan; menutup modal dengan teks belum tersimpan meminta konfirmasi); daftar "paling dekat deadline"
 hanya berisi item checklist.
+Fase 12: tiap item checklist bisa punya **deskripsi panjang** (maks. 5000 karakter, teks biasa) selain judul singkatnya.
+Tombol 📝 di baris item membuka editor Edit/Simpan/Batal yang sama dengan deskripsi kartu; item yang punya deskripsi
+menampilkan satu baris pratinjau. Ada migrasi baru `0004_item_description.sql` (otomatis dijalankan saat aplikasi dibuka;
+data lama aman, deskripsi awalnya kosong).
 Pakai aplikasi ±1 minggu untuk proyek nyata, lalu catat keluhan. Sisa ide ada di BRIEF bagian 5 (tahap 2 dan 3).
 
 ## Prasyarat (Windows)
