@@ -64,7 +64,6 @@ window.LANG_ID = {
   "cards.create": "Tambah kartu",
   "cards.delete": "Hapus kartu",
   "cards.delete_confirm": "Hapus kartu \"{title}\"?",
-  "cards.done": "Tandai selesai",
   "cards.due": "Tenggat: {date}",
   "cards.checklist_badge": "Checklist: {done} dari {total} selesai",
   "cards.has_description": "Kartu ini punya deskripsi",

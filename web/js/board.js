@@ -93,21 +93,6 @@
     const title = h("span", { class: "card-title", text: card.title, tabindex: "0", role: "button" });
     title.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
 
-    const check = h("input", {
-      class: "card-check", type: "checkbox", checked: card.done, "aria-label": t("cards.done"),
-      onChange: async () => {
-        const wanted = check.checked;
-        try {
-          const updated = await api.patch("/api/cards/" + card.id, { done: wanted });
-          card.done = updated.done;
-          el.classList.toggle("is-done", card.done);
-        } catch (err) {
-          check.checked = !wanted;
-          reportError(err);
-        }
-      },
-    });
-
     const remove = window.createCardMenuButton({
       onEdit: open,
       onMove: () => window.openMoveDialog(card, ctx, afterMove),
@@ -126,7 +111,7 @@
       pills.length
         ? h("div", { class: "card-labels" }, pills.map((l) => h("span", { class: "label-pill", style: "background:" + l.color, title: l.name })))
         : null,
-      h("div", { class: "card-main" }, check, title, remove),
+      h("div", { class: "card-main" }, title, remove),
       badges.length ? h("div", { class: "card-badges" }, badges) : null);
     el.addEventListener("click", (e) => {
       if (e.target.closest("button, input")) return;
