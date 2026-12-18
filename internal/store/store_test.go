@@ -905,17 +905,6 @@ func TestDashboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var titles []string
-	for _, d := range dl.Cards {
-		titles = append(titles, d.Title)
-	}
-	// overdue first, done and archived excluded: telat(15), jalan(20), tunda(19) -> sorted by date
-	if !eq(titles, []string{"telat", "tunda", "jalan", "nanti"}) {
-		t.Fatalf("card deadlines: %v", titles)
-	}
-	if dl.Cards[0].Status != store.StatusInProgress || dl.Cards[1].Status != store.StatusOnHold || dl.Cards[0].BoardTitle != "Robot" || dl.Cards[0].ListTitle != "Todo" {
-		t.Fatalf("deadline details: %+v", dl.Cards[:2])
-	}
 	var items []string
 	for _, d := range dl.Items {
 		items = append(items, d.Title)
@@ -923,14 +912,14 @@ func TestDashboard(t *testing.T) {
 	if !eq(items, []string{"solder", "uji"}) {
 		t.Fatalf("item deadlines (done items and items of finished cards are left out): %v", items)
 	}
-	if dl.Items[0].ItemID == nil || dl.Items[0].CardID != running.ID || dl.Items[0].CardTitle != "jalan" || dl.Items[0].Status != store.StatusInProgress {
+	if dl.Items[0].ItemID != i1.ID || dl.Items[0].CardID != running.ID || dl.Items[0].CardTitle != "jalan" || dl.Items[0].Status != store.StatusInProgress {
 		t.Fatalf("item details: %+v", dl.Items[0])
 	}
 	_ = late
 	_ = hold
 
-	if dl, _ := s.Deadlines(ctx, 2); len(dl.Cards) != 2 || dl.Cards[0].Title != "telat" {
-		t.Fatalf("limit: %+v", dl.Cards)
+	if dl, _ := s.Deadlines(ctx, 1); len(dl.Items) != 1 || dl.Items[0].Title != "solder" {
+		t.Fatalf("limit: %+v", dl.Items)
 	}
 }
 

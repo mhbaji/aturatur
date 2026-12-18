@@ -34,13 +34,13 @@
   }
 
   // Modal yes/no question. Resolves true when the user confirms.
-  function confirmDialog(message, confirmLabel) {
+  function confirmDialog(message, confirmLabel, cancelLabel) {
     return new Promise((resolve) => {
       const dialog = h("dialog", { class: "dialog" },
         h("form", { method: "dialog" },
           h("p", { text: message }),
           h("div", { class: "row end" },
-            h("button", { class: "btn", value: "cancel", text: t("common.cancel") }),
+            h("button", { class: "btn", value: "cancel", text: cancelLabel || t("common.cancel") }),
             h("button", { class: "btn danger", value: "ok", text: confirmLabel || t("common.delete") }))));
       dialog.addEventListener("close", () => {
         resolve(dialog.returnValue === "ok");

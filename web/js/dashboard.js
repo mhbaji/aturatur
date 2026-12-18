@@ -1,4 +1,4 @@
-// Dashboard sections of the home page: status summary and nearest deadlines.
+// Dashboard sections of the home page: status summary and nearest item deadlines.
 (function () {
   const { t, formatDay } = window.i18n;
   const { h } = window.dom;
@@ -50,9 +50,7 @@
 
   function deadlineRow(d) {
     const n = daysUntil(d.due_date);
-    const where = d.kind === "item"
-      ? d.card_title + " · " + d.board_title + " › " + d.list_title
-      : d.board_title + " › " + d.list_title;
+    const where = d.card_title + " · " + d.board_title + " › " + d.list_title;
     return h("li", {},
       h("a", { class: "deadline", href: "#/board/" + d.board_id + "/card/" + d.card_id },
         h("div", { class: "deadline-main" },
@@ -63,20 +61,13 @@
           h("span", { class: "small", text: formatDay(d.due_date) }))));
   }
 
-  function deadlineColumn(titleKey, rows) {
-    return h("div", { class: "deadline-col" },
-      h("h4", { class: "stat-title", text: t(titleKey) }),
-      rows.length
-        ? h("ul", { class: "deadline-list" }, rows.map(deadlineRow))
-        : h("p", { class: "muted small", text: t("dash.no_deadlines") }));
-  }
-
+  // Only checklist items are listed; cards with dates show on the timeline.
   function renderDeadlines(data) {
     return h("section", { class: "dash-section", "aria-label": t("dash.deadlines") },
       h("h3", { class: "dash-title", text: t("dash.deadlines") }),
-      h("div", { class: "deadline-cols" },
-        deadlineColumn("dash.cards", data.cards),
-        deadlineColumn("dash.items", data.items)));
+      data.items.length
+        ? h("ul", { class: "deadline-list" }, data.items.map(deadlineRow))
+        : h("p", { class: "muted small", text: t("dash.no_deadlines") }));
   }
 
   window.dashboard = { renderSummary, renderDeadlines, daysUntil };

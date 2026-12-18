@@ -4,7 +4,7 @@ Aplikasi manajemen proyek kanban (ala Trello) yang berjalan lokal.
 Frontend HTML/CSS/JS, backend Go, database SQLite, jendela WebView.
 Brief lengkap: `../BRIEF-Aplikasi-Manajemen-Proyek.md`.
 
-**Status: fase 10 (versi 1.0.0).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
+**Status: fase 11 (tahap 2B berjalan).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
 Klik kartu untuk membuka **detail kartu**: judul, label berwarna (per board), tenggat, deskripsi, dan checklist
 dengan progres. Kartu di papan menampilkan label, tenggat (merah bila lewat), dan progres checklist.
 Fase 4 menambah: **pencarian kartu** per board (judul, deskripsi, item checklist; tombol `/`), pintasan keyboard
@@ -23,8 +23,8 @@ dan selalu diunduh sebagai berkas (tidak pernah dibuka langsung di aplikasi). Li
 File yatim (kartu/board dihapus) dibersihkan otomatis. Cadangan harian kini juga menyalin lampiran ke
 `data/backups/attachments/`; lampiran yang dihapus masih ada di cadangan 7 hari.
 Fase 8 menjadikan halaman depan sebuah **dasbor**: daftar board, **ringkasan** jumlah kartu (belum mulai, berjalan,
-ditunda, selesai) dan item checklist (belum mulai, berjalan, selesai) dari semua board aktif, serta daftar kartu dan
-item checklist yang **paling dekat deadline** (yang terlambat di atas). Klik satu entri untuk membuka board dan kartunya.
+ditunda, selesai) dan item checklist (belum mulai, berjalan, selesai) dari semua board aktif, serta daftar item
+checklist yang **paling dekat deadline** (yang terlambat di atas; kartu bertenggat dilihat di timeline). Klik satu entri untuk membuka board dan kartunya.
 Aplikasi kini selalu dibuka di dasbor; board yang terakhir dibuka diberi tanda kecil.
 Fase 9 menambah **timeline** di dasbor (di bawah daftar board): tanggal hari ini ±10 hari terlihat sekaligus, geser ke
 samping untuk tanggal lain (data dimuat bertahap saat mendekati tepi). Tiap kartu bertanggal berupa satu batang dari
@@ -33,6 +33,10 @@ Tombol ▸ di samping kartu menampilkan item checklist-nya. Kartu tanpa tanggal 
 Fase 10 memoles: judul kartu, list, dan board bisa dibuka dengan Enter atau Spasi; menu ⋯ dan timeline bisa dipakai
 dengan papan ketik; sudah diuji dengan ±500 kartu di peramban dan 3000 kartu di database (`TestLargeDataset`).
 Untuk rilis, jalankan `.\build.ps1`: ia menjalankan semua tes lalu menghasilkan `aturatur.exe` satu file.
+Fase 11 (tahap 2B, lihat `../RENCANA-Pengembangan-Tahap-2B.md`): bagian Label di modal kartu tertutup sampai tulisan
+"Label" diklik (label terpasang tetap terlihat di sampingnya); deskripsi kartu disimpan lewat tombol Edit/Simpan/Batal
+(Ctrl+Enter menyimpan; menutup modal dengan teks belum tersimpan meminta konfirmasi); daftar "paling dekat deadline"
+hanya berisi item checklist.
 Pakai aplikasi ±1 minggu untuk proyek nyata, lalu catat keluhan. Sisa ide ada di BRIEF bagian 5 (tahap 2 dan 3).
 
 ## Prasyarat (Windows)

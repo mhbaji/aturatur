@@ -19,13 +19,12 @@ type DashboardSummary struct {
 	Items StatusCounts `json:"items"`
 }
 
-// Deadline is one card or checklist item with a due date.
+// Deadline is one unfinished checklist item that has a due date.
 type Deadline struct {
-	Kind       string  `json:"kind"` // "card" | "item"
+	ItemID     int64   `json:"item_id"`
+	Title      string  `json:"title"` // the item's text
 	CardID     int64   `json:"card_id"`
 	CardTitle  string  `json:"card_title"`
-	ItemID     *int64  `json:"item_id"`
-	Title      string  `json:"title"` // card title, or the item's text
 	DueDate    string  `json:"due_date"`
 	Status     string  `json:"status"`
 	BoardID    int64   `json:"board_id"`
@@ -34,10 +33,10 @@ type Deadline struct {
 	StartDate  *string `json:"start_date"`
 }
 
-// Deadlines lists the unfinished cards and items closest to their due date,
-// overdue ones first. Each list holds at most the requested number of entries.
+// Deadlines lists the unfinished items closest to their due date, overdue ones
+// first, at most the requested number. Cards are not listed here: their dates
+// show on the timeline.
 type Deadlines struct {
-	Cards []Deadline `json:"cards"`
 	Items []Deadline `json:"items"`
 }
 
@@ -91,37 +90,10 @@ func (s *Store) Deadlines(ctx context.Context, limit int) (Deadlines, error) {
 		limit = MaxDeadlineLimit
 	}
 	today := Today()
-	out := Deadlines{Cards: []Deadline{}, Items: []Deadline{}}
-
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT c.id, c.title, c.due_date, c.start_date, c.done, c.on_hold,
-		        b.id, b.title, l.title
-		   FROM cards c JOIN lists l ON l.id = c.list_id JOIN boards b ON b.id = l.board_id
-		  WHERE `+visibleCards+` AND c.done = 0 AND c.due_date IS NOT NULL
-		  ORDER BY c.due_date, c.id LIMIT ?`, limit)
-	if err != nil {
-		return out, err
-	}
-	for rows.Next() {
-		d := Deadline{Kind: "card"}
-		var done, hold bool
-		if err := rows.Scan(&d.CardID, &d.CardTitle, &d.DueDate, &d.StartDate, &done, &hold,
-			&d.BoardID, &d.BoardTitle, &d.ListTitle); err != nil {
-			rows.Close()
-			return out, err
-		}
-		d.Title = d.CardTitle
-		d.Status = statusOf(done, hold, d.StartDate, today)
-		out.Cards = append(out.Cards, d)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return out, err
-	}
-	rows.Close() // single connection: close before the next query
+	out := Deadlines{Items: []Deadline{}}
 
 	// Items of a finished card no longer matter, so they are left out.
-	rows, err = s.db.QueryContext(ctx,
+	rows, err := s.db.QueryContext(ctx,
 		`SELECT i.id, i.text, i.due_date, i.start_date, c.id, c.title, b.id, b.title, l.title
 		   FROM check_items i
 		   JOIN checklists k ON k.id = i.checklist_id
@@ -135,13 +107,11 @@ func (s *Store) Deadlines(ctx context.Context, limit int) (Deadlines, error) {
 	}
 	defer rows.Close()
 	for rows.Next() {
-		d := Deadline{Kind: "item"}
-		var itemID int64
-		if err := rows.Scan(&itemID, &d.Title, &d.DueDate, &d.StartDate, &d.CardID, &d.CardTitle,
+		var d Deadline
+		if err := rows.Scan(&d.ItemID, &d.Title, &d.DueDate, &d.StartDate, &d.CardID, &d.CardTitle,
 			&d.BoardID, &d.BoardTitle, &d.ListTitle); err != nil {
 			return out, err
 		}
-		d.ItemID = &itemID
 		d.Status = statusOf(false, false, d.StartDate, today)
 		out.Items = append(out.Items, d)
 	}

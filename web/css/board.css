@@ -146,6 +146,9 @@
 .inline-label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
 .date-input { padding: 6px 8px; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
 .description { min-height: 90px; }
+.desc-view { padding: 8px 10px; overflow-wrap: anywhere; white-space: pre-wrap; background: var(--bg); border-radius: 8px; cursor: text; }
+.desc-view.desc-empty { color: var(--muted); }
+.desc-editor .row { margin-top: 8px; }
 
 /* labels */
 .label-box { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
@@ -275,7 +278,7 @@ a.attach-name:hover, .link-btn:hover { text-decoration: underline; }
 .tile-last { display: block; margin-top: 4px; font-size: 11px; font-weight: 500; opacity: .85; }
 .dash-section { margin-top: 32px; }
 .dash-title { margin: 0 0 12px; font-size: 18px; }
-.stat-groups, .deadline-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
+.stat-groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; }
 .stat-title { margin: 0 0 8px; font-size: 14px; }
 .stat-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 10px; }
 .stat-tile { padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
@@ -362,3 +365,17 @@ a.attach-name:hover, .link-btn:hover { text-decoration: underline; }
 .st-on_hold { background: #f59e0b; }
 .st-not_started { background: var(--muted); opacity: .6; }
 .tl-notes p { margin: 8px 0 0; }
+
+/* labels: collapsed until the "Label" heading is clicked */
+.label-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.label-head .modal-section-title { margin: 0; }
+.section-toggle {
+  padding: 2px 6px; margin-left: -6px; font: inherit; font-size: 13px; font-weight: 700; color: var(--muted);
+  text-transform: uppercase; letter-spacing: .04em; background: none; border: 0; border-radius: 6px; cursor: pointer;
+}
+.section-toggle:hover, .section-toggle:focus-visible { color: var(--text); background: var(--bg); outline: none; }
+.section-toggle:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.label-summary { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.label-tag { padding: 1px 8px; font-size: 12px; font-weight: 600; border-radius: 6px; }
+.label-box { margin-top: 8px; }
+.label-box[hidden] { display: none; }

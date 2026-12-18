@@ -1,4 +1,4 @@
-// Card detail dialog: title, labels, due date, description and checklists.
+// Card detail dialog: title, labels, schedule, description, attachments and checklists.
 //
 // `card` is the same object the board view keeps for the card tile, so changes
 // made here are written into it and then ctx.refreshCard(card) redraws the tile.
@@ -65,7 +65,7 @@
     });
     const closeBtn = h("button", {
       class: "icon-btn", type: "button", text: "✕", title: t("modal.close"), "aria-label": t("modal.close"),
-      onClick: () => dialog.close(),
+      onClick: () => requestClose(),
     });
     const header = h("header", { class: "modal-header" },
       h("div", { class: "modal-header-main" },
@@ -75,6 +75,13 @@
 
     // ---------- labels ----------
     const labelsBox = h("div", { class: "label-box" });
+    let labelsOpen = false;
+    const labelsSummary = h("span", { class: "label-summary" });
+    const labelsCaret = h("span", { "aria-hidden": "true" });
+    const labelsToggle = h("button", {
+      class: "section-toggle", type: "button", "aria-expanded": "false",
+      onClick: () => { labelsOpen = !labelsOpen; renderLabels(); },
+    }, t("modal.labels"), " ", labelsCaret);
 
     function labelEditor(label) {
       let color = label ? label.color : PALETTE[0];
@@ -132,6 +139,12 @@
 
     function renderLabels() {
       labelsBox.replaceChildren();
+      labelsBox.hidden = !labelsOpen;
+      labelsToggle.setAttribute("aria-expanded", labelsOpen ? "true" : "false");
+      labelsCaret.textContent = labelsOpen ? "▾" : "▸";
+      labelsSummary.replaceChildren(...ctx.labels.filter((l) => card.label_ids.includes(l.id)).map((l) => h("span", {
+        class: "label-tag", style: "background:" + l.color + ";color:" + textOn(l.color), text: l.name || "\u00a0\u00a0\u00a0",
+      })));
       for (const label of ctx.labels) {
         const active = card.label_ids.includes(label.id);
         const chip = h("button", {
@@ -214,15 +227,11 @@
         statusChip, doneInfo));
 
     // ---------- description ----------
-    const description = h("textarea", {
-      class: "inline-edit description", rows: 4, maxlength: 20000, placeholder: t("modal.description_placeholder"),
-      "aria-label": t("modal.description"),
+    const descriptionEditor = window.createDescriptionEditor({
+      value: card.description, max: 20000, label: t("modal.description"),
+      onSave: (text) => patchCard({ description: text }),
     });
-    description.value = card.description;
-    description.addEventListener("blur", async () => {
-      if (description.value === card.description) return;
-      if (!(await patchCard({ description: description.value }))) description.value = card.description;
-    });
+    const editors = [descriptionEditor];
 
     // ---------- attachments (files and links) ----------
     const attachmentsBox = window.createAttachmentsSection(card, detail.attachments || [], () => {
@@ -408,17 +417,26 @@
 
     const body = h("div", { class: "modal-body" },
       header,
-      section("modal.labels", labelsBox),
+      h("section", { class: "modal-section" },
+        h("div", { class: "label-head" }, h("h3", { class: "modal-section-title" }, labelsToggle), labelsSummary),
+        labelsBox),
       section("modal.schedule", dueRow),
-      section("modal.description", description),
+      section("modal.description", descriptionEditor.el),
       section("modal.attachments", attachmentsBox),
       section("modal.checklists", checklistsBox, addChecklist),
       h("footer", { class: "modal-footer" }, moveBtn, deleteBtn));
 
     const dialog = h("dialog", { class: "dialog card-modal", "aria-label": card.title }, body);
     dialog.addEventListener("close", () => dialog.remove());
+    // Closing with unsaved text asks first; the text is never dropped silently.
+    async function requestClose() {
+      if (editors.some((ed) => ed.isDirty()) &&
+          !(await confirmDialog(t("modal.discard_confirm"), t("common.discard"), t("common.back")))) return;
+      dialog.close();
+    }
+    dialog.addEventListener("cancel", (e) => { e.preventDefault(); requestClose(); }); // Esc
     // a click on the dialog element itself (not its content) is a click on the backdrop
-    dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
+    dialog.addEventListener("click", (e) => { if (e.target === dialog) requestClose(); });
     document.body.append(dialog);
     dialog.showModal();
   }

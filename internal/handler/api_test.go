@@ -721,7 +721,7 @@ func (dashFake) DashboardSummary(context.Context) (store.DashboardSummary, error
 }
 func (f *dashFake) Deadlines(_ context.Context, limit int) (store.Deadlines, error) {
 	f.limit = limit
-	return store.Deadlines{Cards: []store.Deadline{{Kind: "card", Title: "A", DueDate: "2026-12-20"}}, Items: []store.Deadline{}}, nil
+	return store.Deadlines{Items: []store.Deadline{{Title: "A", DueDate: "2026-12-20"}}}, nil
 }
 
 func (f *dashFake) Timeline(_ context.Context, from, to string) (store.Timeline, error) {
@@ -763,7 +763,7 @@ func TestDashboardEndpoints(t *testing.T) {
 	}
 
 	rec = do(h, "GET", "/api/dashboard/deadlines", "")
-	if rec.Code != http.StatusOK || f.limit != 0 || !strings.Contains(rec.Body.String(), `"items":[]`) {
+	if rec.Code != http.StatusOK || f.limit != 0 || !strings.Contains(rec.Body.String(), `"items":[{`) || strings.Contains(rec.Body.String(), `"cards"`) {
 		t.Fatalf("deadlines default: %d limit=%d %s", rec.Code, f.limit, rec.Body)
 	}
 	if rec = do(h, "GET", "/api/dashboard/deadlines?limit=3", ""); rec.Code != http.StatusOK || f.limit != 3 {

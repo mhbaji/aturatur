@@ -19,6 +19,8 @@ window.LANG_ID = {
   "common.cancel": "Batal",
   "common.delete": "Hapus",
   "common.save": "Simpan",
+  "common.discard": "Buang",
+  "common.back": "Kembali",
   "common.retry": "Coba lagi",
   "common.click_to_rename": "Klik untuk mengubah nama",
 
@@ -118,6 +120,9 @@ window.LANG_ID = {
   "cards.start_short": "Mulai {date}",
   "modal.done": "Selesai",
   "modal.description": "Deskripsi",
+  "modal.description_edit": "Edit",
+  "modal.description_none": "Belum ada deskripsi.",
+  "modal.discard_confirm": "Perubahan belum disimpan. Buang perubahan?",
   "modal.description_placeholder": "Tambahkan catatan, tautan, atau langkah-langkah…",
   "modal.checklists": "Checklist",
 
