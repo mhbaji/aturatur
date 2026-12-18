@@ -1108,3 +1108,124 @@ func TestItemDescription(t *testing.T) {
 		t.Fatalf("clear: %+v %v", it, err)
 	}
 }
+
+func TestDuplicateItemAndChecklist(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	str := func(v string) store.OptionalString { return store.OptionalString{Set: true, Value: &v} }
+	yes := true
+	b, _ := s.CreateBoard(ctx, "B")
+	l, _ := s.CreateList(ctx, b.ID, "L")
+	c, _ := s.CreateCard(ctx, l.ID, "C")
+	k, _ := s.CreateChecklist(ctx, c.ID, "Persiapan")
+	k2, _ := s.CreateChecklist(ctx, c.ID, "Sesudah")
+	a, _ := s.CreateItem(ctx, k.ID, "A")
+	bb, _ := s.CreateItem(ctx, k.ID, "B")
+	cc, _ := s.CreateItem(ctx, k.ID, "C")
+	desc := "uraian\npanjang"
+	s.UpdateItem(ctx, a.ID, store.ItemPatch{Description: &desc, Done: &yes, StartDate: str("2026-12-01"), DueDate: str("2026-12-05")})
+
+	itemTexts := func(checklistID int64) []string {
+		d, err := s.GetCardDetail(ctx, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, kk := range d.Checklists {
+			if kk.ID == checklistID {
+				var out []string
+				for _, it := range kk.Items {
+					out = append(out, it.Text)
+				}
+				return out
+			}
+		}
+		t.Fatalf("checklist %d not found", checklistID)
+		return nil
+	}
+
+	// item: lands right below the original, not done, no dates, text + description copied
+	cp, err := s.DuplicateItem(ctx, a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp.ID == a.ID || cp.Text != "A" || cp.Description != desc || cp.Done || cp.DoneAt != nil || cp.StartDate != nil || cp.DueDate != nil || cp.ChecklistID != k.ID {
+		t.Fatalf("copy: %+v", cp)
+	}
+	if got := itemTexts(k.ID); !eq(got, []string{"A", "A", "B", "C"}) {
+		t.Fatalf("order after duplicating the first: %v", got)
+	}
+	// the original is untouched
+	d, _ := s.GetCardDetail(ctx, c.ID)
+	o := d.Checklists[0].Items[0]
+	if o.ID != a.ID || !o.Done || o.DueDate == nil || *o.DueDate != "2026-12-05" || o.Description != desc {
+		t.Fatalf("original changed: %+v", o)
+	}
+	// last item: the copy goes to the end
+	if _, err := s.DuplicateItem(ctx, cc.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := itemTexts(k.ID); !eq(got, []string{"A", "A", "B", "C", "C"}) {
+		t.Fatalf("order after duplicating the last: %v", got)
+	}
+	// many copies in the same spot keep a strict order (forces a position rebalance)
+	for i := 0; i < 60; i++ {
+		if _, err := s.DuplicateItem(ctx, bb.ID); err != nil {
+			t.Fatalf("copy %d: %v", i, err)
+		}
+	}
+	d, _ = s.GetCardDetail(ctx, c.ID)
+	items := d.Checklists[0].Items
+	if len(items) != 65 {
+		t.Fatalf("items: %d", len(items))
+	}
+	for i := 1; i < len(items); i++ {
+		if items[i].Position <= items[i-1].Position {
+			t.Fatalf("positions must increase strictly at %d: %v <= %v", i, items[i].Position, items[i-1].Position)
+		}
+	}
+	if _, err := s.DuplicateItem(ctx, 99999); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing item: %v", err)
+	}
+
+	// checklist: copy sits right below the original (before "Sesudah"), items copied
+	title := "Persiapan (salinan)"
+	kc, err := s.DuplicateChecklist(ctx, k.ID, &title)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kc.ID == k.ID || kc.Title != title || kc.CardID != c.ID || len(kc.Items) != 65 {
+		t.Fatalf("checklist copy: %+v (items %d)", kc.Title, len(kc.Items))
+	}
+	for i, it := range kc.Items {
+		if it.ChecklistID != kc.ID || it.Done || it.StartDate != nil || it.DueDate != nil || it.Text != items[i].Text || it.Description != items[i].Description {
+			t.Fatalf("copied item %d: %+v", i, it)
+		}
+	}
+	d, _ = s.GetCardDetail(ctx, c.ID)
+	var names []string
+	for _, kk := range d.Checklists {
+		names = append(names, kk.Title)
+	}
+	if !eq(names, []string{"Persiapan", "Persiapan (salinan)", "Sesudah"}) {
+		t.Fatalf("checklist order: %v", names)
+	}
+	if d.Card.ChecklistTotal != 65+65+0 || d.Card.ChecklistDone != 1 {
+		t.Fatalf("counts: %+v", d.Card)
+	}
+	// no title -> same name; empty or too long title is refused; missing checklist is not found
+	same, err := s.DuplicateChecklist(ctx, k2.ID, nil)
+	if err != nil || same.Title != "Sesudah" || len(same.Items) != 0 || same.Items == nil {
+		t.Fatalf("same name: %+v %v", same, err)
+	}
+	empty := "  "
+	if _, err := s.DuplicateChecklist(ctx, k.ID, &empty); !errors.Is(err, store.ErrInvalidTitle) {
+		t.Fatalf("empty title: %v", err)
+	}
+	if _, err := s.DuplicateChecklist(ctx, 99999, nil); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing checklist: %v", err)
+	}
+	// deleting the card removes the copies too (cascade)
+	if err := s.DeleteCard(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -10,7 +10,7 @@ import (
 )
 
 // Version is the application version reported by /api/health.
-const Version = "1.1.0-phase12"
+const Version = "1.1.0-phase13"
 
 // Pinger is the small part of *sql.DB the handlers need.
 type Pinger interface {

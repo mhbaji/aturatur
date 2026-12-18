@@ -1,6 +1,9 @@
 package handler
 
 import (
+	"bytes"
+	"encoding/json"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -22,6 +25,8 @@ func (d Deps) registerDetailAPI(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/checklists/{id}/items", d.createItem)
 	mux.HandleFunc("PATCH /api/items/{id}", d.updateItem)
 	mux.HandleFunc("DELETE /api/items/{id}", d.deleteItem)
+	mux.HandleFunc("POST /api/items/{id}/duplicate", d.duplicateItem)
+	mux.HandleFunc("POST /api/checklists/{id}/duplicate", d.duplicateChecklist)
 }
 
 func parseID(w http.ResponseWriter, raw string) (int64, bool) {
@@ -220,4 +225,50 @@ func (d Deps) deleteItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /api/items/{id}/duplicate -> 201 with the copy, placed right below the original
+func (d Deps) duplicateItem(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	it, err := d.Store.DuplicateItem(r.Context(), id)
+	if err != nil {
+		fail(w, err, "item_not_found")
+		return
+	}
+	WriteJSON(w, http.StatusCreated, it)
+}
+
+// POST /api/checklists/{id}/duplicate  body (optional): {"title": "..."}
+// -> 201 with the copy and its items. Without a title the original name is kept.
+func (d Deps) duplicateChecklist(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Title *string `json:"title"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	raw, err := io.ReadAll(r.Body)
+	if err != nil {
+		WriteError(w, http.StatusBadRequest, "invalid_body")
+		return
+	}
+	if len(bytes.TrimSpace(raw)) > 0 {
+		dec := json.NewDecoder(bytes.NewReader(raw))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&in); err != nil {
+			WriteError(w, http.StatusBadRequest, "invalid_body")
+			return
+		}
+	}
+	k, err := d.Store.DuplicateChecklist(r.Context(), id, in.Title)
+	if err != nil {
+		fail(w, err, "checklist_not_found")
+		return
+	}
+	WriteJSON(w, http.StatusCreated, k)
 }

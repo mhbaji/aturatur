@@ -359,8 +359,26 @@
         preview.addEventListener("click", togglePanel);
         showDescription();
 
+        async function duplicate() {
+          try {
+            const copy = await api.post("/api/items/" + item.id + "/duplicate");
+            k.items.splice(k.items.indexOf(item) + 1, 0, copy);
+            row.after(renderItem(copy));
+            updateProgress();
+            sync();
+          } catch (err) { reportError(err); }
+        }
+        const menuBtn = h("button", {
+          class: "icon-btn item-menu-btn", type: "button", text: "⋯", title: t("item.menu"), "aria-label": t("item.menu"),
+          "aria-haspopup": "menu", "aria-expanded": "false",
+        });
+        menuBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          window.openPopupMenu(menuBtn, [{ label: t("menu.duplicate"), onSelect: duplicate }], t("item.menu"));
+        });
+
         const row = h("div", { class: "check-item" + (item.done ? " is-done" : "") },
-          check, h("div", { class: "item-body" }, text, preview, panel, datesBox), descBtn, summary, remove);
+          check, h("div", { class: "item-body" }, text, preview, panel, datesBox), descBtn, summary, menuBtn, remove);
         return row;
       }
       k.items.forEach((i) => items.append(renderItem(i)));
@@ -394,6 +412,24 @@
         },
       });
 
+      const copyBtn = h("button", {
+        class: "icon-btn", type: "button", text: "⧉", title: t("checklist.duplicate"), "aria-label": t("checklist.duplicate"),
+        onClick: async () => {
+          // the suffix is part of the 200-character limit, so shorten the old name, not the suffix
+          const chars = (str) => Array.from(str);
+          let title = t("checklist.copy_title", { title: k.title });
+          const over = chars(title).length - 200;
+          if (over > 0) title = t("checklist.copy_title", { title: chars(k.title).slice(0, chars(k.title).length - over).join("") });
+          try {
+            const copy = await api.post("/api/checklists/" + k.id + "/duplicate", { title });
+            copy.items = copy.items || [];
+            checklists.splice(checklists.indexOf(k) + 1, 0, copy);
+            el.after(renderChecklist(copy));
+            sync();
+          } catch (err) { reportError(err); }
+        },
+      });
+
       const addItem = addForm({
         triggerLabel: t("item.add"), placeholder: t("item.placeholder"), submitLabel: t("item.create"),
         max: 500, multiline: true,
@@ -407,7 +443,7 @@
       });
 
       const el = h("div", { class: "checklist", "data-id": k.id },
-        h("div", { class: "checklist-head" }, titleEl, progressText, remove),
+        h("div", { class: "checklist-head" }, titleEl, progressText, copyBtn, remove),
         h("div", { class: "progress" }, bar),
         items,
         addItem);

@@ -44,6 +44,8 @@ type Store interface {
 	CreateItem(ctx context.Context, checklistID int64, text string) (store.CheckItem, error)
 	UpdateItem(ctx context.Context, id int64, p store.ItemPatch) (store.CheckItem, error)
 	DeleteItem(ctx context.Context, id int64) error
+	DuplicateItem(ctx context.Context, id int64) (store.CheckItem, error)
+	DuplicateChecklist(ctx context.Context, id int64, title *string) (store.Checklist, error)
 
 	SearchCards(ctx context.Context, boardID int64, q string) ([]store.SearchHit, error)
 	AddFileAttachment(ctx context.Context, cardID int64, title, stored, mime string, size int64) (store.Attachment, error)

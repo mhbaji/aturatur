@@ -803,3 +803,64 @@ func TestItemDescriptionPatch(t *testing.T) {
 		t.Fatalf("too long: %d %s", rec.Code, rec.Body)
 	}
 }
+
+type dupFake struct {
+	fakeStore
+	itemID   int64
+	checkID  int64
+	title    *string
+	titleSet bool
+	err      error
+}
+
+func (f *dupFake) DuplicateItem(_ context.Context, id int64) (store.CheckItem, error) {
+	f.itemID = id
+	return store.CheckItem{ID: id + 100, Text: "copy"}, f.err
+}
+func (f *dupFake) DuplicateChecklist(_ context.Context, id int64, title *string) (store.Checklist, error) {
+	f.checkID, f.title, f.titleSet = id, title, true
+	return store.Checklist{ID: id + 100, Title: "copy", Items: []store.CheckItem{{ID: 1, Text: "a"}}}, f.err
+}
+
+func TestDuplicateEndpoints(t *testing.T) {
+	f := &dupFake{}
+	h := New(Deps{DB: fakeDB{}, Store: f, Web: fstest.MapFS{"index.html": {Data: []byte("x")}}})
+
+	rec := do(h, "POST", "/api/items/7/duplicate", "")
+	if rec.Code != http.StatusCreated || f.itemID != 7 || !strings.Contains(rec.Body.String(), `"id":107`) {
+		t.Fatalf("item: %d %s", rec.Code, rec.Body)
+	}
+	// checklist: no body -> original name kept; with a title -> passed on
+	rec = do(h, "POST", "/api/checklists/4/duplicate", "")
+	if rec.Code != http.StatusCreated || f.checkID != 4 || f.title != nil || !strings.Contains(rec.Body.String(), `"items":[{`) {
+		t.Fatalf("checklist, no body: %d %s title=%v", rec.Code, rec.Body, f.title)
+	}
+	rec = do(h, "POST", "/api/checklists/4/duplicate", `{"title":"Persiapan (salinan)"}`)
+	if rec.Code != http.StatusCreated || f.title == nil || *f.title != "Persiapan (salinan)" {
+		t.Fatalf("checklist, title: %d %s", rec.Code, rec.Body)
+	}
+	for _, bad := range []string{`{"title":`, `{"judul":"x"}`, `[]`} {
+		if rec := do(h, "POST", "/api/checklists/4/duplicate", bad); rec.Code != http.StatusBadRequest || errCode(t, rec) != "invalid_body" {
+			t.Fatalf("body %q: %d %s", bad, rec.Code, rec.Body)
+		}
+	}
+	if rec := do(h, "POST", "/api/items/abc/duplicate", ""); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad id: %d", rec.Code)
+	}
+	cases := []struct {
+		path string
+		err  error
+		code int
+		name string
+	}{
+		{"/api/items/7/duplicate", store.ErrNotFound, 404, "item_not_found"},
+		{"/api/checklists/4/duplicate", store.ErrNotFound, 404, "checklist_not_found"},
+		{"/api/checklists/4/duplicate", store.ErrInvalidTitle, 400, "invalid_title"},
+	}
+	for _, c := range cases {
+		f.err = c.err
+		if rec := do(h, "POST", c.path, ""); rec.Code != c.code || errCode(t, rec) != c.name {
+			t.Fatalf("%s %v: %d %s", c.path, c.err, rec.Code, rec.Body)
+		}
+	}
+}

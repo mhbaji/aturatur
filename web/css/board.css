@@ -384,3 +384,6 @@ a.attach-name:hover, .link-btn:hover { text-decoration: underline; }
 .label-tag { padding: 1px 8px; font-size: 12px; font-weight: 600; border-radius: 6px; }
 .label-box { margin-top: 8px; }
 .label-box[hidden] { display: none; }
+
+/* the ⋯ button stays visible (and focusable) while its menu is open */
+.icon-btn[aria-expanded="true"] { visibility: visible !important; }
