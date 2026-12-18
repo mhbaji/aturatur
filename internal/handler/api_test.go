@@ -864,3 +864,51 @@ func TestDuplicateEndpoints(t *testing.T) {
 		}
 	}
 }
+
+type moveItemFake struct {
+	fakeStore
+	id  int64
+	in  store.MoveItemInput
+	err error
+}
+
+func (f *moveItemFake) MoveItem(_ context.Context, id int64, in store.MoveItemInput) (store.CheckItem, error) {
+	f.id, f.in = id, in
+	return store.CheckItem{ID: id, ChecklistID: in.ChecklistID, Text: "x"}, f.err
+}
+
+func TestMoveItemEndpoint(t *testing.T) {
+	f := &moveItemFake{}
+	h := New(Deps{DB: fakeDB{}, Store: f, Web: fstest.MapFS{"index.html": {Data: []byte("x")}}})
+
+	rec := do(h, "POST", "/api/items/7/move", `{"checklist_id":3,"after_id":5,"before_id":6}`)
+	if rec.Code != http.StatusOK || f.id != 7 || f.in.ChecklistID != 3 ||
+		f.in.AfterID == nil || *f.in.AfterID != 5 || f.in.BeforeID == nil || *f.in.BeforeID != 6 {
+		t.Fatalf("move: %d %s %+v", rec.Code, rec.Body, f.in)
+	}
+	rec = do(h, "POST", "/api/items/7/move", `{"checklist_id":3}`)
+	if rec.Code != http.StatusOK || f.in.AfterID != nil || f.in.BeforeID != nil {
+		t.Fatalf("no neighbours: %d %+v", rec.Code, f.in)
+	}
+	if rec := do(h, "POST", "/api/items/abc/move", `{"checklist_id":3}`); rec.Code != http.StatusBadRequest {
+		t.Fatalf("bad id: %d", rec.Code)
+	}
+	if rec := do(h, "POST", "/api/items/7/move", `{"checklist":3}`); rec.Code != http.StatusBadRequest || errCode(t, rec) != "invalid_body" {
+		t.Fatalf("unknown field: %d %s", rec.Code, rec.Body)
+	}
+	cases := []struct {
+		err  error
+		code int
+		msg  string
+	}{
+		{store.ErrNotFound, http.StatusNotFound, "item_not_found"},
+		{store.ErrTargetNotFound, http.StatusNotFound, "checklist_not_found"},
+		{store.ErrInvalidMove, http.StatusBadRequest, "invalid_move"},
+	}
+	for _, c := range cases {
+		f.err = c.err
+		if rec := do(h, "POST", "/api/items/7/move", `{"checklist_id":3}`); rec.Code != c.code || errCode(t, rec) != c.msg {
+			t.Fatalf("%v: %d %s", c.err, rec.Code, rec.Body)
+		}
+	}
+}

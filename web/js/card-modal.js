@@ -241,6 +241,8 @@
 
     // ---------- checklists ----------
     const checklistsBox = h("div", { class: "checklists" });
+    // checklist id -> controller {k, items, updateProgress, renderItem}; lets an item row move between checklists
+    const ctls = new Map();
 
     function renderChecklist(k) {
       const progressText = h("span", { class: "muted" });
@@ -253,7 +255,9 @@
         bar.style.width = k.items.length ? Math.round((done / k.items.length) * 100) + "%" : "0%";
       }
 
-      function renderItem(item) {
+      // own = the checklist controller the row currently belongs to; it changes when the row is moved
+      function renderItem(item, owner) {
+        let own = owner;
         const text = h("span", { class: "item-text", text: item.text, tabindex: "0", role: "button", title: t("common.click_to_rename") });
         const check = h("input", { type: "checkbox", class: "card-check", checked: item.done, "aria-label": t("item.done") });
         check.addEventListener("change", async () => {
@@ -264,7 +268,7 @@
             item.status = updated.status;
             item.done_at = updated.done_at;
             row.classList.toggle("is-done", item.done);
-            updateProgress();
+            own.updateProgress();
             sync();
           } catch (err) { check.checked = !wanted; reportError(err); }
         });
@@ -287,9 +291,9 @@
           onClick: async () => {
             try {
               await api.del("/api/items/" + item.id);
-              k.items.splice(k.items.indexOf(item), 1);
+              own.k.items.splice(own.k.items.indexOf(item), 1);
               row.remove();
-              updateProgress();
+              own.updateProgress();
               sync();
             } catch (err) { reportError(err); }
           },
@@ -362,11 +366,32 @@
         async function duplicate() {
           try {
             const copy = await api.post("/api/items/" + item.id + "/duplicate");
-            k.items.splice(k.items.indexOf(item) + 1, 0, copy);
-            row.after(renderItem(copy));
-            updateProgress();
+            own.k.items.splice(own.k.items.indexOf(item) + 1, 0, copy);
+            row.after(own.renderItem(copy));
+            own.updateProgress();
             sync();
           } catch (err) { reportError(err); }
+        }
+        // "Pindah ke …": to the end of another checklist of this card
+        async function moveToEnd(target) {
+          try {
+            await api.post("/api/items/" + item.id + "/move", { checklist_id: target.k.id });
+            target.items.append(row);
+            adopt(target);
+          } catch (err) { reportError(err); }
+        }
+        // Called after the server accepted a move (menu or drag): the row is already in the target DOM.
+        function adopt(target) {
+          const from = own;
+          from.k.items.splice(from.k.items.indexOf(item), 1);
+          own = target;
+          item.checklist_id = target.k.id;
+          // the DOM order is the truth: rebuild the target's array from it
+          const order = [...target.items.children].map((r) => r._item).filter(Boolean);
+          target.k.items.splice(0, target.k.items.length, ...order);
+          from.updateProgress();
+          if (target !== from) target.updateProgress();
+          sync();
         }
         const menuBtn = h("button", {
           class: "icon-btn item-menu-btn", type: "button", text: "⋯", title: t("item.menu"), "aria-label": t("item.menu"),
@@ -374,14 +399,31 @@
         });
         menuBtn.addEventListener("click", (e) => {
           e.stopPropagation();
-          window.openPopupMenu(menuBtn, [{ label: t("menu.duplicate"), onSelect: duplicate }], t("item.menu"));
+          const entries = [{ label: t("menu.duplicate"), onSelect: duplicate }];
+          for (const target of ctls.values()) {
+            if (target === own) continue;
+            const name = Array.from(target.k.title);
+            const short = name.length > 30 ? name.slice(0, 30).join("") + "…" : target.k.title;
+            entries.push({ label: t("item.move_to", { title: short }), onSelect: () => moveToEnd(target) });
+          }
+          window.openPopupMenu(menuBtn, entries, t("item.menu"));
         });
 
+        const handle = h("span", { class: "item-handle", text: "⋮⋮", title: t("item.drag"), "aria-hidden": "true" });
         const row = h("div", { class: "check-item" + (item.done ? " is-done" : "") },
-          check, h("div", { class: "item-body" }, text, preview, panel, datesBox), descBtn, summary, menuBtn, remove);
+          handle, check, h("div", { class: "item-body" }, text, preview, panel, datesBox), descBtn, summary, menuBtn, remove);
+        row._item = item;
+        // the drag & drop code reports a finished move here
+        row.addEventListener("itemmoved", (e) => {
+          const target = ctls.get(e.detail.checklistId);
+          if (target) adopt(target);
+        });
+        window.dnd.makeItemDraggable(row, handle);
         return row;
       }
-      k.items.forEach((i) => items.append(renderItem(i)));
+      const ctl = { k, items, updateProgress, renderItem: (i) => renderItem(i, ctl) };
+      ctls.set(k.id, ctl);
+      k.items.forEach((i) => items.append(ctl.renderItem(i)));
 
       const titleEl = h("h4", { class: "checklist-title", text: k.title, tabindex: "0", role: "button", title: t("common.click_to_rename") });
       function startTitleEdit() {
@@ -406,6 +448,7 @@
           try {
             await api.del("/api/checklists/" + k.id);
             checklists.splice(checklists.indexOf(k), 1);
+            ctls.delete(k.id);
             el.remove();
             sync();
           } catch (err) { reportError(err); }
@@ -436,7 +479,7 @@
         onSubmit: async (value) => {
           const item = await api.post("/api/checklists/" + k.id + "/items", { text: value });
           k.items.push(item);
-          items.append(renderItem(item));
+          items.append(ctl.renderItem(item));
           updateProgress();
           sync();
         },
@@ -448,6 +491,7 @@
         items,
         addItem);
       updateProgress();
+      window.dnd.attachChecklistDropZone(el);
       return el;
     }
     checklists.forEach((k) => checklistsBox.append(renderChecklist(k)));

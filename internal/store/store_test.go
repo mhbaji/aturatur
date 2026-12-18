@@ -1229,3 +1229,112 @@ func TestDuplicateItemAndChecklist(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestMoveItem(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	yes := true
+	id := func(v int64) *int64 { return &v }
+	b, _ := s.CreateBoard(ctx, "B")
+	l, _ := s.CreateList(ctx, b.ID, "L")
+	c, _ := s.CreateCard(ctx, l.ID, "C")
+	c2, _ := s.CreateCard(ctx, l.ID, "C2")
+	k1, _ := s.CreateChecklist(ctx, c.ID, "K1")
+	k2, _ := s.CreateChecklist(ctx, c.ID, "K2")
+	empty, _ := s.CreateChecklist(ctx, c.ID, "Kosong")
+	foreign, _ := s.CreateChecklist(ctx, c2.ID, "Lain")
+	a, _ := s.CreateItem(ctx, k1.ID, "A")
+	bb, _ := s.CreateItem(ctx, k1.ID, "B")
+	x, _ := s.CreateItem(ctx, k2.ID, "X")
+	y, _ := s.CreateItem(ctx, k2.ID, "Y")
+	desc := "uraian"
+	s.UpdateItem(ctx, a.ID, store.ItemPatch{Description: &desc, Done: &yes})
+
+	texts := func(checklistID int64) []string {
+		d, err := s.GetCardDetail(ctx, c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out := []string{}
+		for _, kk := range d.Checklists {
+			if kk.ID == checklistID {
+				for _, it := range kk.Items {
+					out = append(out, it.Text)
+				}
+			}
+		}
+		return out
+	}
+
+	// to another checklist, between X and Y; everything else about the item is kept
+	m, err := s.MoveItem(ctx, a.ID, store.MoveItemInput{ChecklistID: k2.ID, AfterID: id(x.ID), BeforeID: id(y.ID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.ChecklistID != k2.ID || m.Text != "A" || m.Description != desc || !m.Done {
+		t.Fatalf("moved: %+v", m)
+	}
+	if got := texts(k1.ID); !eq(got, []string{"B"}) {
+		t.Fatalf("source: %v", got)
+	}
+	if got := texts(k2.ID); !eq(got, []string{"X", "A", "Y"}) {
+		t.Fatalf("target: %v", got)
+	}
+	// into an empty checklist, no neighbours
+	if _, err := s.MoveItem(ctx, bb.ID, store.MoveItemInput{ChecklistID: empty.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := texts(empty.ID); !eq(got, []string{"B"}) || len(texts(k1.ID)) != 0 {
+		t.Fatalf("empty target: %v / %v", got, texts(k1.ID))
+	}
+	// inside the same checklist: A to the top, then to the end
+	if _, err := s.MoveItem(ctx, a.ID, store.MoveItemInput{ChecklistID: k2.ID, BeforeID: id(x.ID)}); err != nil {
+		t.Fatal(err)
+	}
+	if got := texts(k2.ID); !eq(got, []string{"A", "X", "Y"}) {
+		t.Fatalf("to top: %v", got)
+	}
+	if _, err := s.MoveItem(ctx, a.ID, store.MoveItemInput{ChecklistID: k2.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if got := texts(k2.ID); !eq(got, []string{"X", "Y", "A"}) {
+		t.Fatalf("to end: %v", got)
+	}
+	// repeated moves into the same gap force a rebalance and must keep the order
+	for i := 0; i < 60; i++ {
+		if _, err := s.MoveItem(ctx, a.ID, store.MoveItemInput{ChecklistID: k2.ID, AfterID: id(x.ID), BeforeID: id(y.ID)}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.MoveItem(ctx, bb.ID, store.MoveItemInput{ChecklistID: k2.ID, AfterID: id(x.ID), BeforeID: id(a.ID)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := texts(k2.ID); !eq(got, []string{"X", "B", "A", "Y"}) {
+		t.Fatalf("after many moves: %v", got)
+	}
+	// counts follow the item
+	d, _ := s.GetCardDetail(ctx, c.ID)
+	if d.Card.ChecklistTotal != 4 || d.Card.ChecklistDone != 1 {
+		t.Fatalf("counts: %+v", d.Card)
+	}
+
+	for _, tc := range []struct {
+		name string
+		id   int64
+		in   store.MoveItemInput
+		want error
+	}{
+		{"zero checklist", a.ID, store.MoveItemInput{}, store.ErrInvalidMove},
+		{"other card", a.ID, store.MoveItemInput{ChecklistID: foreign.ID}, store.ErrInvalidMove},
+		{"missing checklist", a.ID, store.MoveItemInput{ChecklistID: 9999}, store.ErrTargetNotFound},
+		{"missing item", 9999, store.MoveItemInput{ChecklistID: k2.ID}, store.ErrNotFound},
+		{"neighbour is itself", a.ID, store.MoveItemInput{ChecklistID: k2.ID, AfterID: id(a.ID)}, store.ErrInvalidMove},
+		{"neighbour in other checklist", a.ID, store.MoveItemInput{ChecklistID: k1.ID, AfterID: id(x.ID)}, store.ErrInvalidMove},
+		{"neighbour missing", a.ID, store.MoveItemInput{ChecklistID: k2.ID, BeforeID: id(9999)}, store.ErrInvalidMove},
+		{"inverted neighbours", a.ID, store.MoveItemInput{ChecklistID: k2.ID, AfterID: id(y.ID), BeforeID: id(x.ID)}, store.ErrInvalidMove},
+	} {
+		if _, err := s.MoveItem(ctx, tc.id, tc.in); !errors.Is(err, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, err, tc.want)
+		}
+	}
+}

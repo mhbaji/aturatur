@@ -26,6 +26,7 @@ func (d Deps) registerDetailAPI(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /api/items/{id}", d.updateItem)
 	mux.HandleFunc("DELETE /api/items/{id}", d.deleteItem)
 	mux.HandleFunc("POST /api/items/{id}/duplicate", d.duplicateItem)
+	mux.HandleFunc("POST /api/items/{id}/move", d.moveItem)
 	mux.HandleFunc("POST /api/checklists/{id}/duplicate", d.duplicateChecklist)
 }
 
@@ -271,4 +272,23 @@ func (d Deps) duplicateChecklist(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusCreated, k)
+}
+
+// POST /api/items/{id}/move  {"checklist_id":..,"after_id":..,"before_id":..}
+// -> 200 with the moved item. The target checklist must be in the same card.
+func (d Deps) moveItem(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in store.MoveItemInput
+	if !decode(w, r, &in) {
+		return
+	}
+	it, err := d.Store.MoveItem(r.Context(), id, in)
+	if err != nil {
+		failWith(w, err, "item_not_found", "checklist_not_found")
+		return
+	}
+	WriteJSON(w, http.StatusOK, it)
 }

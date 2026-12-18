@@ -351,3 +351,52 @@ func remapLabels(ctx context.Context, tx *sql.Tx, cardID, toBoard int64) (int, e
 	}
 	return created, nil
 }
+
+// MoveItemInput places a checklist item in ChecklistID, same meaning as
+// MoveCardInput. The target must belong to the same card as the item.
+type MoveItemInput struct {
+	ChecklistID int64  `json:"checklist_id"`
+	AfterID     *int64 `json:"after_id"`
+	BeforeID    *int64 `json:"before_id"`
+}
+
+// MoveItem moves an item inside its checklist or to another checklist of the
+// same card. Text, description, dates and done state are untouched.
+func (s *Store) MoveItem(ctx context.Context, id int64, in MoveItemInput) (CheckItem, error) {
+	if in.ChecklistID <= 0 {
+		return CheckItem{}, ErrInvalidMove
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return CheckItem{}, err
+	}
+	defer tx.Rollback()
+
+	var fromCard int64
+	if err := tx.QueryRowContext(ctx,
+		`SELECT k.card_id FROM check_items i JOIN checklists k ON k.id = i.checklist_id WHERE i.id = ?`, id).
+		Scan(&fromCard); err != nil {
+		return CheckItem{}, notFoundIfNoRows(err)
+	}
+	var toCard int64
+	if err := tx.QueryRowContext(ctx, `SELECT card_id FROM checklists WHERE id = ?`, in.ChecklistID).Scan(&toCard); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return CheckItem{}, ErrTargetNotFound
+		}
+		return CheckItem{}, err
+	}
+	if fromCard != toCard {
+		return CheckItem{}, ErrInvalidMove
+	}
+	pos, err := placeBetween(ctx, tx, "check_items", "checklist_id", in.ChecklistID, id, in.AfterID, in.BeforeID)
+	if err != nil {
+		return CheckItem{}, err
+	}
+	it, err := scanItem(tx.QueryRowContext(ctx,
+		`UPDATE check_items SET checklist_id = ?, position = ? WHERE id = ? RETURNING `+itemCols,
+		in.ChecklistID, pos, id))
+	if err != nil {
+		return CheckItem{}, err
+	}
+	return it, tx.Commit()
+}

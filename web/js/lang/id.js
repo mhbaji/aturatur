@@ -114,6 +114,8 @@ window.LANG_ID = {
   "item.dates": "Atur tanggal item",
   "item.description": "Deskripsi item",
   "item.menu": "Menu item",
+  "item.move_to": "Pindah ke: {title}",
+  "item.drag": "Seret untuk memindah",
   "status.not_started": "Belum mulai",
   "status.in_progress": "Berjalan",
   "status.done": "Selesai",

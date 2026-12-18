@@ -387,3 +387,9 @@ a.attach-name:hover, .link-btn:hover { text-decoration: underline; }
 
 /* the ⋯ button stays visible (and focusable) while its menu is open */
 .icon-btn[aria-expanded="true"] { visibility: visible !important; }
+
+/* drag handle for checklist items: visible on hover/focus like the other row buttons */
+.item-handle { cursor: grab; color: var(--muted); user-select: none; visibility: hidden; padding: 0 2px; line-height: 1.5; }
+.check-item:hover .item-handle, .check-item:focus-within .item-handle { visibility: visible; }
+.check-item.dragging { opacity: 0.4; }
+.check-items { min-height: 14px; }
