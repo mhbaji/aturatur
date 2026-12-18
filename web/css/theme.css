@@ -1,0 +1,24 @@
+/* Color tokens. Dark theme is applied with <html data-theme="dark">. */
+:root {
+  --bg: #f4f5f9;
+  --surface: #ffffff;
+  --text: #1c1e29;
+  --muted: #6b7084;
+  --border: #dfe2ec;
+  --accent: #4f46e5;
+  --accent-text: #ffffff;
+  --ok: #0f9d77;
+  --danger: #d6443a;
+}
+
+:root[data-theme="dark"] {
+  --bg: #14151c;
+  --surface: #1e2029;
+  --text: #eceef6;
+  --muted: #9aa0b8;
+  --border: #2d3040;
+  --accent: #7c74ff;
+  --accent-text: #14151c;
+  --ok: #34d3a4;
+  --danger: #ff7a70;
+}

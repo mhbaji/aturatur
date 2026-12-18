@@ -1,0 +1,39 @@
+# --- AturAtur: user data (never commit) ---
+data/
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+
+# --- Build output ---
+*.exe
+*.exe~
+*.syso
+*.test
+*.out
+/dist/
+
+# --- Go ---
+coverage.txt
+coverage.html
+go.work
+go.work.sum
+
+# --- Secrets ---
+.env
+.env.*
+*.pem
+*.key
+
+# --- Editors and OS ---
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Logs and temp ---
+*.log
+tmp/

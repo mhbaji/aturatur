@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#0EA5A4"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <!-- three kanban columns -->
+  <rect x="34" y="48" width="56" height="160" rx="14" fill="#fff" fill-opacity="0.22"/>
+  <rect x="100" y="48" width="56" height="160" rx="14" fill="#fff" fill-opacity="0.22"/>
+  <rect x="166" y="48" width="56" height="160" rx="14" fill="#fff" fill-opacity="0.22"/>
+  <!-- cards -->
+  <rect x="42" y="60" width="40" height="26" rx="7" fill="#fff"/>
+  <rect x="42" y="94" width="40" height="26" rx="7" fill="#fff"/>
+  <rect x="42" y="128" width="40" height="26" rx="7" fill="#fff"/>
+  <rect x="108" y="60" width="40" height="26" rx="7" fill="#fff"/>
+  <rect x="108" y="94" width="40" height="38" rx="7" fill="#FBBF24"/>
+  <rect x="174" y="60" width="40" height="26" rx="7" fill="#fff"/>
+  <!-- checkmark on done column -->
+  <path d="M182 118 l10 10 l18 -20" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
