@@ -67,6 +67,11 @@ cd "C:\Manage Proyek\aturatur"
 .\build.ps1          # tidy deps, embed ikon, tes, build aturatur.exe
 .\aturatur.exe       # buka jendela AturAtur
 ```
+Kalau PowerShell menolak menjalankan `build.ps1` (kebijakan eksekusi skrip), pakai cara ini:
+```powershell
+cd "C:\Manage Proyek\aturatur"
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+```
 `go mod tidy` perlu internet sekali untuk mengunduh `modernc.org/sqlite`,
 `github.com/jchv/go-webview2`, dan `golang.org/x/sys`.
 
