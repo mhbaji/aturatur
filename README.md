@@ -4,7 +4,7 @@ Aplikasi manajemen proyek kanban (ala Trello) yang berjalan lokal.
 Frontend HTML/CSS/JS, backend Go, database SQLite, jendela WebView.
 Brief lengkap: `../BRIEF-Aplikasi-Manajemen-Proyek.md`.
 
-**Status: versi 1.1.0 (fase 0–15 selesai).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
+**Status: versi 1.2.0 (fase 0–16 selesai).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
 Klik kartu untuk membuka **detail kartu**: judul, label berwarna (per board), tenggat, deskripsi, dan checklist
 dengan progres. Kartu di papan menampilkan label, tenggat (merah bila lewat), dan progres checklist.
 Fase 4 menambah: **pencarian kartu** per board (judul, deskripsi, item checklist; tombol `/`), pintasan keyboard
@@ -47,6 +47,14 @@ tidak berstatus selesai, jadi pekerjaan yang sama tidak terhitung dua kali di da
 Fase 14: **item bisa dipindah antar checklist** dalam satu kartu: seret pegangan ⋮⋮ di kiri baris, atau pakai menu ⋯ →
 "Pindah ke: {checklist}". Teks, deskripsi, tanggal, dan status selesai ikut terbawa.
 Fase 15 merilis **versi 1.1.0** setelah regresi penuh dan uji kartu besar (600 item dalam 6 checklist terbuka <1 detik).
+Fase 16: tiap item checklist bisa punya **beberapa link**: alamat web (`http`/`https`) atau **path file/folder lokal**
+(`C:\Dokumen\laporan.xlsx`, `\\server\folder`, atau `file:///...`; tanda kutip dari "Copy as path" otomatis dibuang).
+Tombol 🔗 di baris item membuka isian tempel (Enter menambah, bisa berkali-kali; Esc menutup); link tampil sebagai chip di
+bawah teks item dan satu klik membukanya (web di peramban bawaan, file/folder di aplikasi bawaan Windows). Yang dibuka
+selalu alamat yang tersimpan di database, bukan kiriman dari halaman. File yang bisa menjalankan program (`.exe .bat .cmd
+.ps1 .msi .scr .js .vbs .lnk .hta .reg .jar .com .dll ...`, termasuk ekstensi ganda) ditolak. Maks. 20 link per item;
+duplikat item/checklist ikut menyalin link-nya. Path relatif tidak diterima (browser tidak memberi path asli file, jadi
+tempel path dari Explorer: Shift+klik kanan → "Copy as path"). Ada migrasi `0005_item_links.sql`.
 Pakai aplikasi ±1 minggu untuk proyek nyata, lalu catat keluhan. Sisa ide ada di BRIEF bagian 5 (tahap 2 dan 3).
 
 ## Prasyarat (Windows)

@@ -157,3 +157,49 @@ func TestSweep(t *testing.T) {
 		t.Fatalf("missing dir: %d %v", n, err)
 	}
 }
+
+func TestCleanTarget(t *testing.T) {
+	good := []struct{ in, kind, target, title string }{
+		{"HTTPS://Example.com/x?y=1", "url", "https://Example.com/x?y=1", "Example.com"},
+		{"  http://example.com  ", "url", "http://example.com", "example.com"},
+		{`C:\Dokumen\Laporan Akhir.xlsx`, "path", `C:\Dokumen\Laporan Akhir.xlsx`, "Laporan Akhir.xlsx"},
+		{`"C:\Dokumen\Laporan Akhir.xlsx"`, "path", `C:\Dokumen\Laporan Akhir.xlsx`, "Laporan Akhir.xlsx"},
+		{`d:/Proyek/gambar/a.png`, "path", `d:\Proyek\gambar\a.png`, "a.png"},
+		{`C:\Proyek\Folder\`, "path", `C:\Proyek\Folder`, "Folder"},
+		{`C:\`, "path", `C:\`, "C:"},
+		{`\\server\share\dok\a.docx`, "path", `\\server\share\dok\a.docx`, "a.docx"},
+		{"file:///C:/Dokumen/a%20b.pdf", "path", `C:\Dokumen\a b.pdf`, "a b.pdf"},
+		{"file://server/share/a.pdf", "path", `\\server\share\a.pdf`, "a.pdf"},
+	}
+	for _, c := range good {
+		kind, target, title, err := CleanTarget(c.in)
+		if err != nil || kind != c.kind || target != c.target || title != c.title {
+			t.Errorf("%q -> %q %q %q %v; want %q %q %q", c.in, kind, target, title, err, c.kind, c.target, c.title)
+		}
+	}
+	for _, in := range []string{
+		"", "   ", `""`, "report.docx", `Dokumen\a.docx`, `.\a.docx`, `..\a.docx`, `/etc/passwd`, `\a.docx`, `C:a.docx`,
+		"ftp://example.com/a", "javascript:alert(1)", "mailto:a@b.c", "data:text/html,x", "http://", "http://u:p@example.com",
+		"https://exa mple.com", `C:\a\..\b.docx`, `C:\a` + "\x00" + `b.docx`, `C:\a` + "\n" + `b.docx`, "file:relative.txt", "file:///etc/passwd",
+		"https://" + strings.Repeat("a", 2100),
+	} {
+		if _, _, _, err := CleanTarget(in); !errors.Is(err, ErrInvalidTarget) {
+			t.Errorf("%q: want ErrInvalidTarget, got %v", in, err)
+		}
+	}
+	for _, in := range []string{
+		`C:\x\setup.exe`, `C:\x\RUN.BAT`, `C:\x\a.cmd`, `C:\x\a.ps1`, `C:\x\a.msi`, `C:\x\a.scr`, `C:\x\a.js`, `C:\x\a.vbs`,
+		`C:\x\a.lnk`, `C:\x\a.hta`, `C:\x\a.reg`, `C:\x\a.jar`, `C:\x\a.com`, `C:\x\a.dll`, `C:\x\a.url`, `C:\x\a.cpl`,
+		`C:\x\foto.jpg.exe`, `C:\x\a.exe.txt`, `C:\x\a.exe `, `C:\x\a.exe.`, `C:\x\a.txt:evil.exe`, `\\srv\share\a.bat`, "file:///C:/x/a.exe",
+	} {
+		if _, _, _, err := CleanTarget(in); !errors.Is(err, ErrBlockedTarget) {
+			t.Errorf("%q: want ErrBlockedTarget, got %v", in, err)
+		}
+	}
+	// ordinary documents and a dot inside a folder name are fine
+	for _, in := range []string{`C:\x\a.docx`, `C:\x\a.pdf`, `C:\x\a.xlsx`, `C:\x\a.png`, `C:\x\a.mp4`, `C:\v1.exe\readme.txt`, `C:\x\a.txt`} {
+		if _, _, _, err := CleanTarget(in); err != nil {
+			t.Errorf("%q: %v", in, err)
+		}
+	}
+}

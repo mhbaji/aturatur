@@ -31,12 +31,115 @@ var (
 	ErrTooLarge   = errors.New("file too large")
 	ErrInvalidURL = errors.New("invalid url")
 	ErrBadName    = errors.New("invalid stored name")
+	// ErrInvalidTarget: not an http(s) address and not an absolute Windows path.
+	ErrInvalidTarget = errors.New("invalid link target")
+	// ErrBlockedTarget: a path whose file type could start a program.
+	ErrBlockedTarget = errors.New("blocked link target")
 )
 
 // blockedExt lists extensions that are never accepted as attachments.
 var blockedExt = map[string]bool{
 	"exe": true, "bat": true, "cmd": true, "ps1": true,
 	"msi": true, "scr": true, "js": true, "vbs": true,
+}
+
+// blockedOpenExt: extensions the app refuses to open from an item link. It is the
+// attachment list plus other types that Windows runs or that change the system.
+var blockedOpenExt = map[string]bool{
+	"com": true, "pif": true, "hta": true, "lnk": true, "reg": true, "jar": true,
+	"vbe": true, "jse": true, "wsf": true, "wsh": true, "msc": true, "cpl": true,
+	"dll": true, "msp": true, "msix": true, "appx": true, "gadget": true, "scf": true,
+	"url": true, "inf": true, "ps1xml": true, "psm1": true, "psd1": true, "application": true,
+}
+
+// BlockedToOpen reports whether a path must not be launched: a blocked
+// attachment type, or one of blockedOpenExt, at any dot-separated position.
+func BlockedToOpen(name string) bool {
+	if Blocked(name) {
+		return true
+	}
+	name = strings.TrimRight(strings.TrimSpace(name), ". ")
+	name = strings.NewReplacer(":", ".", `\`, "/").Replace(name)
+	parts := strings.Split(strings.ToLower(path.Base(name)), ".")
+	for _, p := range parts[1:] {
+		if blockedOpenExt[strings.TrimSpace(p)] {
+			return true
+		}
+	}
+	return false
+}
+
+var (
+	driveRe = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
+	uncRe   = regexp.MustCompile(`^\\\\[^\\/]+[\\/][^\\/]+`)
+)
+
+// CleanTarget classifies and normalises what the user pasted into an item link.
+//
+//	http(s)://...        -> "url"  (same rules as CleanURL)
+//	file:///C:/a/b.xlsx  -> "path" C:\a\b.xlsx
+//	C:\a\b.xlsx, "C:\a b" (quotes from "Copy as path" are removed), \\server\share\x -> "path"
+//
+// It also returns a display title (host or last path segment). Relative paths,
+// other schemes, ".." segments, control characters and launchable file types
+// are refused.
+func CleanTarget(raw string) (kind, target, title string, err error) {
+	raw = strings.TrimSpace(raw)
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		raw = strings.TrimSpace(raw[1 : len(raw)-1])
+	}
+	if raw == "" || len(raw) > maxURLLen {
+		return "", "", "", ErrInvalidTarget
+	}
+	if strings.IndexFunc(raw, unicode.IsControl) >= 0 {
+		return "", "", "", ErrInvalidTarget
+	}
+	low := strings.ToLower(raw)
+	switch {
+	case strings.HasPrefix(low, "http://") || strings.HasPrefix(low, "https://"):
+		u, err := CleanURL(raw)
+		if err != nil {
+			return "", "", "", ErrInvalidTarget
+		}
+		pu, _ := url.Parse(u)
+		return "url", u, pu.Host, nil
+	case strings.HasPrefix(low, "file:"):
+		u, err := url.Parse(raw)
+		if err != nil || strings.ToLower(u.Scheme) != "file" {
+			return "", "", "", ErrInvalidTarget
+		}
+		p := u.Path
+		switch {
+		case u.Host != "" && u.Host != "localhost":
+			raw = `\\` + u.Host + strings.ReplaceAll(p, "/", `\`) // file://server/share/x -> \\server\share\x
+		case len(p) >= 3 && p[0] == '/' && p[2] == ':':
+			raw = p[1:]
+		default:
+			raw = p
+		}
+	}
+	if !driveRe.MatchString(raw) && !uncRe.MatchString(raw) {
+		return "", "", "", ErrInvalidTarget
+	}
+	raw = strings.ReplaceAll(raw, "/", `\`)
+	segs := strings.Split(raw, `\`)
+	for _, seg := range segs {
+		if seg == ".." {
+			return "", "", "", ErrInvalidTarget
+		}
+	}
+	raw = strings.TrimRight(raw, `\`)
+	if driveRe.MatchString(raw+`\`) && len(raw) == 2 {
+		raw += `\` // "C:" alone means the drive root
+	}
+	if BlockedToOpen(raw) {
+		return "", "", "", ErrBlockedTarget
+	}
+	title = raw
+	if i := strings.LastIndex(raw, `\`); i >= 0 && i < len(raw)-1 {
+		title = raw[i+1:]
+	}
+	return "path", raw, CleanName(title), nil
 }
 
 // CleanName returns a safe display name: no directories, no control characters,

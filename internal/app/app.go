@@ -69,7 +69,7 @@ func Start(ctx context.Context, dataDir string, port int) (*Server, error) {
 	}
 
 	srv := &http.Server{
-		Handler:           handler.New(handler.Deps{DB: d, Store: st, Web: web.FS, Files: files, OpenURL: opener.Open}),
+		Handler:           handler.New(handler.Deps{DB: d, Store: st, Web: web.FS, Files: files, OpenURL: opener.Open, OpenPath: opener.OpenPath}),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	s := &Server{URL: "http://" + ln.Addr().String(), httpSrv: srv, db: d}

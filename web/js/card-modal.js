@@ -363,6 +363,79 @@
         preview.addEventListener("click", togglePanel);
         showDescription();
 
+        // links: web addresses or local file/folder paths; a click asks the server to open them
+        const linksBox = h("div", { class: "item-links", hidden: true });
+        const linkForm = h("div", { class: "item-link-form", hidden: true });
+        const linkBtn = h("button", { class: "item-link-btn", type: "button", text: "🔗", "aria-expanded": "false" });
+        function renderLink(link) {
+          const open = h("button", {
+            class: "item-link", type: "button", title: link.target,
+            onClick: async () => {
+              try { await api.post("/api/item-links/" + link.id + "/open"); } catch (err) { reportError(err); }
+            },
+          }, h("span", { class: "item-link-icon", text: link.kind === "url" ? "🌐" : "📄", "aria-hidden": "true" }), h("span", { class: "item-link-name", text: link.title }));
+          open.setAttribute("aria-label", t("item.link_open", { title: link.title }));
+          const del = h("button", {
+            class: "item-link-del", type: "button", text: "✕", title: t("item.link_delete"), "aria-label": t("item.link_delete"),
+            onClick: async () => {
+              try {
+                await api.del("/api/item-links/" + link.id);
+                item.links.splice(item.links.indexOf(link), 1);
+                chip.remove();
+                showLinks();
+              } catch (err) { reportError(err); }
+            },
+          });
+          const chip = h("span", { class: "item-link-chip" }, open, del);
+          return chip;
+        }
+        function showLinks() {
+          linksBox.hidden = item.links.length === 0;
+          linkBtn.classList.toggle("is-empty", item.links.length === 0);
+          const label = t("item.links");
+          linkBtn.title = label;
+          linkBtn.setAttribute("aria-label", label);
+        }
+        item.links = item.links || [];
+        item.links.forEach((l) => linksBox.append(renderLink(l)));
+        const linkInput = h("input", {
+          class: "item-link-input", type: "text", maxlength: "2000",
+          placeholder: t("item.link_placeholder"), "aria-label": t("item.links"),
+        });
+        async function addLink() {
+          const value = linkInput.value.trim();
+          if (!value) return;
+          try {
+            const link = await api.post("/api/items/" + item.id + "/links", { target: value });
+            item.links.push(link);
+            linksBox.append(renderLink(link));
+            linkInput.value = "";
+            showLinks();
+            linkInput.focus(); // several links in a row
+          } catch (err) { reportError(err); }
+        }
+        function closeLinkForm() {
+          linkForm.hidden = true;
+          linkInput.value = "";
+          linkBtn.setAttribute("aria-expanded", "false");
+          linkBtn.focus();
+        }
+        linkInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") { e.preventDefault(); addLink(); }
+          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeLinkForm(); }
+        });
+        linkForm.append(
+          linkInput,
+          h("button", { class: "btn small", type: "button", text: t("item.link_add"), onClick: addLink }),
+          h("button", { class: "btn small", type: "button", text: t("common.cancel"), onClick: closeLinkForm }));
+        linkBtn.addEventListener("click", () => {
+          if (!linkForm.hidden) { closeLinkForm(); return; }
+          linkForm.hidden = false;
+          linkBtn.setAttribute("aria-expanded", "true");
+          linkInput.focus();
+        });
+        showLinks();
+
         async function duplicate() {
           try {
             const copy = await api.post("/api/items/" + item.id + "/duplicate");
@@ -411,7 +484,7 @@
 
         const handle = h("span", { class: "item-handle", text: "⋮⋮", title: t("item.drag"), "aria-hidden": "true" });
         const row = h("div", { class: "check-item" + (item.done ? " is-done" : "") },
-          handle, check, h("div", { class: "item-body" }, text, preview, panel, datesBox), descBtn, summary, menuBtn, remove);
+          handle, check, h("div", { class: "item-body" }, text, linksBox, linkForm, preview, panel, datesBox), linkBtn, descBtn, summary, menuBtn, remove);
         row._item = item;
         // the drag & drop code reports a finished move here
         row.addEventListener("itemmoved", (e) => {

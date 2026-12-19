@@ -3,10 +3,14 @@ package handler
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strconv"
 
+	"aturatur/internal/attach"
+	"aturatur/internal/opener"
 	"aturatur/internal/store"
 )
 
@@ -27,6 +31,9 @@ func (d Deps) registerDetailAPI(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/items/{id}", d.deleteItem)
 	mux.HandleFunc("POST /api/items/{id}/duplicate", d.duplicateItem)
 	mux.HandleFunc("POST /api/items/{id}/move", d.moveItem)
+	mux.HandleFunc("POST /api/items/{id}/links", d.addItemLink)
+	mux.HandleFunc("DELETE /api/item-links/{id}", d.deleteItemLink)
+	mux.HandleFunc("POST /api/item-links/{id}/open", d.openItemLink)
 	mux.HandleFunc("POST /api/checklists/{id}/duplicate", d.duplicateChecklist)
 }
 
@@ -291,4 +298,75 @@ func (d Deps) moveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	WriteJSON(w, http.StatusOK, it)
+}
+
+type itemLinkBody struct {
+	Target string `json:"target"`
+	Title  string `json:"title"`
+}
+
+// POST /api/items/{id}/links  {"target": "https://..." | "C:\\folder\\file.xlsx", "title": "optional"} -> 201
+func (d Deps) addItemLink(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	var in itemLinkBody
+	if !decode(w, r, &in) {
+		return
+	}
+	l, err := d.Store.AddItemLink(r.Context(), id, in.Target, in.Title)
+	if err != nil {
+		fail(w, err, "item_not_found")
+		return
+	}
+	WriteJSON(w, http.StatusCreated, l)
+}
+
+// DELETE /api/item-links/{id}
+func (d Deps) deleteItemLink(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	if err := d.Store.DeleteItemLink(r.Context(), id); err != nil {
+		fail(w, err, "link_not_found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// POST /api/item-links/{id}/open  opens the saved address or path.
+// The target comes from the database, never from the request.
+func (d Deps) openItemLink(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	l, err := d.Store.GetItemLink(r.Context(), id)
+	if err != nil {
+		fail(w, err, "link_not_found")
+		return
+	}
+	open := d.OpenURL
+	if l.Kind == "path" {
+		open = d.OpenPath
+	}
+	if open == nil {
+		WriteError(w, http.StatusInternalServerError, "open_failed")
+		return
+	}
+	if err := open(l.Target); err != nil {
+		switch {
+		case errors.Is(err, opener.ErrPathMissing):
+			WriteError(w, http.StatusNotFound, "path_not_found")
+		case errors.Is(err, attach.ErrBlockedTarget):
+			WriteError(w, http.StatusBadRequest, "blocked_target")
+		default:
+			log.Println("open item link:", err)
+			WriteError(w, http.StatusInternalServerError, "open_failed")
+		}
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

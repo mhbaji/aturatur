@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 
 	"aturatur/internal/position"
 )
@@ -31,6 +32,9 @@ func (s *Store) DuplicateItem(ctx context.Context, id int64) (CheckItem, error) 
 		`INSERT INTO check_items (checklist_id, text, description, position)
 		 VALUES (?, ?, ?, ?) RETURNING `+itemCols, checklistID, text, desc, pos))
 	if err != nil {
+		return CheckItem{}, err
+	}
+	if it.Links, err = copyLinks(ctx, tx, id, it.ID); err != nil {
 		return CheckItem{}, err
 	}
 	return it, tx.Commit()
@@ -67,16 +71,19 @@ func (s *Store) DuplicateChecklist(ctx context.Context, id int64, title *string)
 	}
 
 	// read the source items completely before writing (one connection)
-	type src struct{ text, desc string }
+	type src struct {
+		id         int64
+		text, desc string
+	}
 	var srcs []src
 	rows, err := tx.QueryContext(ctx,
-		`SELECT text, description FROM check_items WHERE checklist_id = ? ORDER BY position, id`, id)
+		`SELECT id, text, description FROM check_items WHERE checklist_id = ? ORDER BY position, id`, id)
 	if err != nil {
 		return Checklist{}, err
 	}
 	for rows.Next() {
 		var s src
-		if err := rows.Scan(&s.text, &s.desc); err != nil {
+		if err := rows.Scan(&s.id, &s.text, &s.desc); err != nil {
 			rows.Close()
 			return Checklist{}, err
 		}
@@ -106,7 +113,44 @@ func (s *Store) DuplicateChecklist(ctx context.Context, id int64, title *string)
 		if err != nil {
 			return Checklist{}, err
 		}
+		if it.Links, err = copyLinks(ctx, tx, s.id, it.ID); err != nil {
+			return Checklist{}, err
+		}
 		k.Items = append(k.Items, it)
 	}
 	return k, tx.Commit()
+}
+
+// copyLinks copies every link of item from to item to and returns the new rows.
+// The source rows are read completely first because the connection is single.
+func copyLinks(ctx context.Context, tx *sql.Tx, from, to int64) ([]ItemLink, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT kind, target, title FROM item_links WHERE item_id = ? ORDER BY id`, from)
+	if err != nil {
+		return nil, err
+	}
+	var src []ItemLink
+	for rows.Next() {
+		var l ItemLink
+		if err := rows.Scan(&l.Kind, &l.Target, &l.Title); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		src = append(src, l)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, err
+	}
+	out := []ItemLink{}
+	for _, l := range src {
+		n, err := scanItemLink(tx.QueryRowContext(ctx,
+			`INSERT INTO item_links (item_id, kind, target, title) VALUES (?, ?, ?, ?) RETURNING `+itemLinkCols,
+			to, l.Kind, l.Target, l.Title))
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, nil
 }

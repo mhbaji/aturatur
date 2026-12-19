@@ -46,6 +46,9 @@ type Store interface {
 	DeleteItem(ctx context.Context, id int64) error
 	DuplicateItem(ctx context.Context, id int64) (store.CheckItem, error)
 	MoveItem(ctx context.Context, id int64, in store.MoveItemInput) (store.CheckItem, error)
+	AddItemLink(ctx context.Context, itemID int64, raw, title string) (store.ItemLink, error)
+	GetItemLink(ctx context.Context, id int64) (store.ItemLink, error)
+	DeleteItemLink(ctx context.Context, id int64) error
 	DuplicateChecklist(ctx context.Context, id int64, title *string) (store.Checklist, error)
 
 	SearchCards(ctx context.Context, boardID int64, q string) ([]store.SearchHit, error)
@@ -141,6 +144,12 @@ func failWith(w http.ResponseWriter, err error, notFound, targetNotFound string)
 		WriteError(w, http.StatusBadRequest, "invalid_color")
 	case errors.Is(err, store.ErrInvalidLabel):
 		WriteError(w, http.StatusBadRequest, "invalid_label")
+	case errors.Is(err, store.ErrInvalidTarget):
+		WriteError(w, http.StatusBadRequest, "invalid_target")
+	case errors.Is(err, store.ErrBlockedTarget):
+		WriteError(w, http.StatusBadRequest, "blocked_target")
+	case errors.Is(err, store.ErrTooManyLinks):
+		WriteError(w, http.StatusBadRequest, "too_many_links")
 	case errors.Is(err, store.ErrTargetNotFound):
 		WriteError(w, http.StatusNotFound, targetNotFound)
 	default:

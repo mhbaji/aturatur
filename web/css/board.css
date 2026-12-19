@@ -228,14 +228,15 @@ kbd {
 .item-body { flex: 1; min-width: 0; }
 .item-dates { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .item-dates[hidden] { display: none; }
-.item-dates-btn, .item-desc-btn {
+.item-dates-btn, .item-desc-btn, .item-link-btn {
   flex: none; padding: 1px 6px; font: inherit; font-size: 12px; color: var(--muted);
   background: transparent; border: 1px solid transparent; border-radius: 6px; cursor: pointer;
 }
-.item-dates-btn.is-empty, .item-desc-btn.is-empty { visibility: hidden; }
+.item-dates-btn.is-empty, .item-desc-btn.is-empty, .item-link-btn.is-empty { visibility: hidden; }
 .check-item:hover .item-dates-btn, .check-item:focus-within .item-dates-btn,
-.check-item:hover .item-desc-btn, .check-item:focus-within .item-desc-btn { visibility: visible; }
-.item-dates-btn:hover, .item-desc-btn:hover { border-color: var(--border); }
+.check-item:hover .item-desc-btn, .check-item:focus-within .item-desc-btn,
+.check-item:hover .item-link-btn, .check-item:focus-within .item-link-btn { visibility: visible; }
+.item-dates-btn:hover, .item-desc-btn:hover, .item-link-btn:hover { border-color: var(--border); }
 .item-desc-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .item-desc { margin-top: 4px; }
 .item-desc[hidden], .item-desc-preview[hidden] { display: none; }
@@ -393,3 +394,15 @@ a.attach-name:hover, .link-btn:hover { text-decoration: underline; }
 .check-item:hover .item-handle, .check-item:focus-within .item-handle { visibility: visible; }
 .check-item.dragging { opacity: 0.4; }
 .check-items { min-height: 14px; }
+
+/* links on a checklist item */
+.item-links { display: flex; flex-wrap: wrap; gap: 4px 6px; margin-top: 3px; }
+.item-links[hidden], .item-link-form[hidden] { display: none; }
+.item-link-chip { display: inline-flex; align-items: center; max-width: 100%; border: 1px solid var(--border); border-radius: 999px; background: var(--surface, transparent); }
+.item-link { display: inline-flex; align-items: center; gap: 4px; max-width: 260px; padding: 1px 4px 1px 8px; font: inherit; font-size: .85em; color: var(--accent, inherit); background: none; border: 0; cursor: pointer; }
+.item-link:hover .item-link-name { text-decoration: underline; }
+.item-link-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item-link-del { padding: 0 6px 0 2px; font-size: .75em; color: var(--muted); background: none; border: 0; cursor: pointer; visibility: hidden; }
+.item-link-chip:hover .item-link-del, .item-link-chip:focus-within .item-link-del { visibility: visible; }
+.item-link-form { display: flex; gap: 6px; margin-top: 4px; align-items: center; }
+.item-link-input { flex: 1; min-width: 0; padding: 4px 8px; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; }

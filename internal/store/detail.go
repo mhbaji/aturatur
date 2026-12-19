@@ -36,6 +36,8 @@ type CheckItem struct {
 	DoneAt      *string `json:"done_at"`
 	Status      string  `json:"status"` // derived: not_started | in_progress | done
 	Position    float64 `json:"position"`
+	// Links is filled by GetCardDetail and the duplicate functions; always a JSON array.
+	Links []ItemLink `json:"links"`
 }
 
 const itemCols = `id, checklist_id, text, description, done, start_date, due_date, done_at, position`
@@ -44,6 +46,7 @@ func scanItem(row interface{ Scan(...any) error }) (CheckItem, error) {
 	var it CheckItem
 	err := row.Scan(&it.ID, &it.ChecklistID, &it.Text, &it.Description, &it.Done, &it.StartDate, &it.DueDate, &it.DoneAt, &it.Position)
 	it.Status = statusOf(it.Done, false, it.StartDate, Today())
+	it.Links = []ItemLink{}
 	return it, err
 }
 
@@ -249,13 +252,15 @@ func (s *Store) GetCardDetail(ctx context.Context, id int64) (CardDetail, error)
 	if err != nil {
 		return out, err
 	}
-	defer rows.Close()
+	byItem := map[int64][2]int{} // item id -> (checklist index, item index)
 	for rows.Next() {
 		it, err := scanItem(rows)
 		if err != nil {
+			rows.Close()
 			return out, err
 		}
 		if i, ok := index[it.ChecklistID]; ok {
+			byItem[it.ID] = [2]int{i, len(out.Checklists[i].Items)}
 			out.Checklists[i].Items = append(out.Checklists[i].Items, it)
 			out.Card.ChecklistTotal++
 			if it.Done {
@@ -263,7 +268,31 @@ func (s *Store) GetCardDetail(ctx context.Context, id int64) (CardDetail, error)
 			}
 		}
 	}
-	return out, rows.Err()
+	err = rows.Err()
+	rows.Close() // one connection: finish this query before starting the next
+	if err != nil {
+		return out, err
+	}
+
+	lrows, err := s.db.QueryContext(ctx,
+		`SELECT l.id, l.item_id, l.kind, l.target, l.title
+		   FROM item_links l JOIN check_items i ON i.id = l.item_id JOIN checklists k ON k.id = i.checklist_id
+		  WHERE k.card_id = ? ORDER BY l.id`, id)
+	if err != nil {
+		return out, err
+	}
+	defer lrows.Close()
+	for lrows.Next() {
+		l, err := scanItemLink(lrows)
+		if err != nil {
+			return out, err
+		}
+		if at, ok := byItem[l.ItemID]; ok {
+			it := &out.Checklists[at[0]].Items[at[1]]
+			it.Links = append(it.Links, l)
+		}
+	}
+	return out, lrows.Err()
 }
 
 // ---------- labels ----------

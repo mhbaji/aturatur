@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"aturatur/internal/attach"
+	"aturatur/internal/opener"
 	"aturatur/internal/store"
 )
 
@@ -910,5 +911,107 @@ func TestMoveItemEndpoint(t *testing.T) {
 		if rec := do(h, "POST", "/api/items/7/move", `{"checklist_id":3}`); rec.Code != c.code || errCode(t, rec) != c.msg {
 			t.Fatalf("%v: %d %s", c.err, rec.Code, rec.Body)
 		}
+	}
+}
+
+type linkFake struct {
+	fakeStore
+	link    store.ItemLink
+	getErr  error
+	addErr  error
+	gotItem int64
+	gotRaw  string
+	gotName string
+	deleted int64
+}
+
+func (f *linkFake) AddItemLink(_ context.Context, itemID int64, raw, title string) (store.ItemLink, error) {
+	f.gotItem, f.gotRaw, f.gotName = itemID, raw, title
+	return store.ItemLink{ID: 9, ItemID: itemID, Kind: "path", Target: raw, Title: "a.docx"}, f.addErr
+}
+func (f *linkFake) GetItemLink(context.Context, int64) (store.ItemLink, error) {
+	return f.link, f.getErr
+}
+func (f *linkFake) DeleteItemLink(_ context.Context, id int64) error {
+	f.deleted = id
+	return f.getErr
+}
+
+func TestItemLinkEndpoints(t *testing.T) {
+	f := &linkFake{}
+	var openedURL, openedPath string
+	var openErr error
+	h := New(Deps{DB: fakeDB{}, Store: f, Web: fstest.MapFS{"index.html": {Data: []byte("x")}},
+		OpenURL:  func(u string) error { openedURL = u; return openErr },
+		OpenPath: func(p string) error { openedPath = p; return openErr }})
+
+	// add: the body is passed on unchanged; the store does the cleaning
+	rec := do(h, "POST", "/api/items/7/links", `{"target":"C:\\Dok\\a.docx","title":"Notulen"}`)
+	if rec.Code != http.StatusCreated || f.gotItem != 7 || f.gotRaw != `C:\Dok\a.docx` || f.gotName != "Notulen" || !strings.Contains(rec.Body.String(), `"item_id":7`) {
+		t.Fatalf("add: %d %s (%q %q)", rec.Code, rec.Body, f.gotRaw, f.gotName)
+	}
+	for _, bad := range []string{`{"url":"x"}`, `{"target":`, `[]`} {
+		if rec := do(h, "POST", "/api/items/7/links", bad); rec.Code != http.StatusBadRequest || errCode(t, rec) != "invalid_body" {
+			t.Fatalf("body %q: %d %s", bad, rec.Code, rec.Body)
+		}
+	}
+	for _, c := range []struct {
+		err  error
+		code int
+		msg  string
+	}{
+		{store.ErrNotFound, http.StatusNotFound, "item_not_found"},
+		{store.ErrInvalidTarget, http.StatusBadRequest, "invalid_target"},
+		{store.ErrBlockedTarget, http.StatusBadRequest, "blocked_target"},
+		{store.ErrTooManyLinks, http.StatusBadRequest, "too_many_links"},
+		{store.ErrInvalidTitle, http.StatusBadRequest, "invalid_title"},
+	} {
+		f.addErr = c.err
+		if rec := do(h, "POST", "/api/items/7/links", `{"target":"x"}`); rec.Code != c.code || errCode(t, rec) != c.msg {
+			t.Fatalf("%v: %d %s", c.err, rec.Code, rec.Body)
+		}
+	}
+	f.addErr = nil
+
+	// open: the target comes from the database; a path goes to OpenPath, a url to OpenURL
+	f.link = store.ItemLink{ID: 3, Kind: "path", Target: `C:\Dok\a.docx`}
+	if rec := do(h, "POST", "/api/item-links/3/open", `{"target":"C:\\Windows\\evil.exe"}`); rec.Code != http.StatusNoContent || openedPath != `C:\Dok\a.docx` || openedURL != "" {
+		t.Fatalf("open path: %d %q %q", rec.Code, openedPath, openedURL)
+	}
+	f.link = store.ItemLink{ID: 4, Kind: "url", Target: "https://example.com"}
+	if rec := do(h, "POST", "/api/item-links/4/open", ""); rec.Code != http.StatusNoContent || openedURL != "https://example.com" {
+		t.Fatalf("open url: %d %q", rec.Code, openedURL)
+	}
+	f.link = store.ItemLink{ID: 3, Kind: "path", Target: `C:\Dok\a.docx`}
+	for _, c := range []struct {
+		err  error
+		code int
+		msg  string
+	}{
+		{opener.ErrPathMissing, http.StatusNotFound, "path_not_found"},
+		{attach.ErrBlockedTarget, http.StatusBadRequest, "blocked_target"},
+		{context.DeadlineExceeded, http.StatusInternalServerError, "open_failed"},
+	} {
+		openErr = c.err
+		if rec := do(h, "POST", "/api/item-links/3/open", ""); rec.Code != c.code || errCode(t, rec) != c.msg {
+			t.Fatalf("%v: %d %s", c.err, rec.Code, rec.Body)
+		}
+	}
+	openErr = nil
+	f.getErr = store.ErrNotFound
+	if rec := do(h, "POST", "/api/item-links/3/open", ""); rec.Code != http.StatusNotFound || errCode(t, rec) != "link_not_found" {
+		t.Fatalf("missing link: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "DELETE", "/api/item-links/3", ""); rec.Code != http.StatusNotFound || errCode(t, rec) != "link_not_found" {
+		t.Fatalf("delete missing: %d %s", rec.Code, rec.Body)
+	}
+	f.getErr = nil
+	if rec := do(h, "DELETE", "/api/item-links/3", ""); rec.Code != http.StatusNoContent || f.deleted != 3 {
+		t.Fatalf("delete: %d", rec.Code)
+	}
+	// no opener configured -> open_failed, never a crash
+	h2 := New(Deps{DB: fakeDB{}, Store: f, Web: fstest.MapFS{"index.html": {Data: []byte("x")}}})
+	if rec := do(h2, "POST", "/api/item-links/3/open", ""); rec.Code != http.StatusInternalServerError || errCode(t, rec) != "open_failed" {
+		t.Fatalf("no opener: %d %s", rec.Code, rec.Body)
 	}
 }

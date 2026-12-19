@@ -10,7 +10,7 @@ import (
 )
 
 // Version is the application version reported by /api/health.
-const Version = "1.1.0"
+const Version = "1.2.0"
 
 // Pinger is the small part of *sql.DB the handlers need.
 type Pinger interface {
@@ -25,6 +25,9 @@ type Deps struct {
 
 	Files   Files              // uploaded attachment files; nil disables uploads
 	OpenURL func(string) error // opens a link in the default browser; nil disables it
+	// OpenPath opens a local file or folder in its default application; nil disables it.
+	// It returns opener.ErrPathMissing when the path does not exist.
+	OpenPath func(string) error
 }
 
 // New builds the root HTTP handler: JSON API under /api/, static files elsewhere.

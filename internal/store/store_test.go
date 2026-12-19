@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -1336,5 +1337,120 @@ func TestMoveItem(t *testing.T) {
 		if _, err := s.MoveItem(ctx, tc.id, tc.in); !errors.Is(err, tc.want) {
 			t.Errorf("%s: got %v, want %v", tc.name, err, tc.want)
 		}
+	}
+}
+
+func TestItemLinks(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	b, _ := s.CreateBoard(ctx, "B")
+	l, _ := s.CreateList(ctx, b.ID, "L")
+	c, _ := s.CreateCard(ctx, l.ID, "C")
+	k, _ := s.CreateChecklist(ctx, c.ID, "K")
+	k2, _ := s.CreateChecklist(ctx, c.ID, "K2")
+	a, _ := s.CreateItem(ctx, k.ID, "A")
+	bb, _ := s.CreateItem(ctx, k.ID, "B")
+
+	// a fresh item has an empty (not null) list
+	if a.Links == nil || len(a.Links) != 0 {
+		t.Fatalf("new item links: %#v", a.Links)
+	}
+	l1, err := s.AddItemLink(ctx, a.ID, `"C:\Dokumen\Laporan Akhir.xlsx"`, "")
+	if err != nil || l1.Kind != "path" || l1.Target != `C:\Dokumen\Laporan Akhir.xlsx` || l1.Title != "Laporan Akhir.xlsx" || l1.ItemID != a.ID {
+		t.Fatalf("path link: %+v %v", l1, err)
+	}
+	l2, err := s.AddItemLink(ctx, a.ID, "https://example.com/doc", "Spesifikasi")
+	if err != nil || l2.Kind != "url" || l2.Title != "Spesifikasi" {
+		t.Fatalf("url link: %+v %v", l2, err)
+	}
+	if _, err := s.AddItemLink(ctx, a.ID, `\\server\share\folder`, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	// refusals
+	for _, tc := range []struct {
+		name, raw, title string
+		item             int64
+		want             error
+	}{
+		{"relative", `Dokumen\a.docx`, "", a.ID, store.ErrInvalidTarget},
+		{"scheme", "javascript:alert(1)", "", a.ID, store.ErrInvalidTarget},
+		{"exe", `C:\x\setup.exe`, "", a.ID, store.ErrBlockedTarget},
+		{"double ext", `C:\x\foto.jpg.exe`, "", a.ID, store.ErrBlockedTarget},
+		{"long title", `C:\x\a.docx`, strings.Repeat("x", 201), a.ID, store.ErrInvalidTitle},
+		{"missing item", `C:\x\a.docx`, "", 9999, store.ErrNotFound},
+	} {
+		if _, err := s.AddItemLink(ctx, tc.item, tc.raw, tc.title); !errors.Is(err, tc.want) {
+			t.Errorf("%s: got %v, want %v", tc.name, err, tc.want)
+		}
+	}
+
+	// card detail returns them in insertion order, only on their own item
+	d, err := s.GetCardDetail(ctx, c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ia, ib := d.Checklists[0].Items[0], d.Checklists[0].Items[1]
+	if len(ia.Links) != 3 || ia.Links[0].ID != l1.ID || ia.Links[1].ID != l2.ID || ia.Links[2].Kind != "path" {
+		t.Fatalf("detail links: %+v", ia.Links)
+	}
+	if ib.Links == nil || len(ib.Links) != 0 || d.Checklists[1].Items == nil {
+		t.Fatalf("other item: %#v", ib.Links)
+	}
+
+	// the limit: 20 per item
+	for i := 0; i < 20; i++ {
+		if _, err := s.AddItemLink(ctx, bb.ID, fmt.Sprintf(`C:\f\a%d.docx`, i), ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.AddItemLink(ctx, bb.ID, `C:\f\one-too-many.docx`, ""); !errors.Is(err, store.ErrTooManyLinks) {
+		t.Fatalf("limit: %v", err)
+	}
+
+	// duplicates carry the links (new rows, same content)
+	cp, err := s.DuplicateItem(ctx, a.ID)
+	if err != nil || len(cp.Links) != 3 || cp.Links[0].ID == l1.ID || cp.Links[0].Target != l1.Target || cp.Links[1].Title != "Spesifikasi" {
+		t.Fatalf("duplicate item links: %+v %v", cp.Links, err)
+	}
+	kc, err := s.DuplicateChecklist(ctx, k.ID, nil)
+	if err != nil || len(kc.Items) != 3 { // A, the copy of A, B
+		t.Fatalf("duplicate checklist: %+v %v", kc, err)
+	}
+	total := 0
+	for _, it := range kc.Items {
+		total += len(it.Links)
+	}
+	if total != 3+3+20 {
+		t.Fatalf("copied links: %d", total)
+	}
+	if cp.Links == nil || kc.Items[0].Links == nil {
+		t.Fatal("links must never be nil")
+	}
+
+	// moving an item keeps its links
+	if _, err := s.MoveItem(ctx, a.ID, store.MoveItemInput{ChecklistID: k2.ID}); err != nil {
+		t.Fatal(err)
+	}
+	d, _ = s.GetCardDetail(ctx, c.ID)
+	if got := len(d.Checklists[1].Items[0].Links); got != 3 {
+		t.Fatalf("links after move: %d", got)
+	}
+
+	// delete one link; delete an unknown one; deleting the item removes its links
+	if err := s.DeleteItemLink(ctx, l2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DeleteItemLink(ctx, l2.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("delete again: %v", err)
+	}
+	if _, err := s.GetItemLink(ctx, l2.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("get deleted: %v", err)
+	}
+	if err := s.DeleteItem(ctx, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.GetItemLink(ctx, l1.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("link must go with its item: %v", err)
 	}
 }
