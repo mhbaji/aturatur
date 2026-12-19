@@ -40,6 +40,11 @@
     };
   }
 
+  // Anything with a start or a due date is scheduled work, so it is drawn blue: a card
+  // whose start is still ahead (or that has only a due date) must not look greyed out.
+  // The real status stays in the tooltip and the screen-reader text.
+  const look = (status) => (status === "not_started" ? "in_progress" : status);
+
   function barTitle(entry, s) {
     const end = entry.due_date ? formatDay(s.hi) : t("timeline.no_due");
     return (entry.title || entry.text) + ": " + formatDay(s.lo) + " – " + end + " · " + t("status." + entry.status);
@@ -57,7 +62,7 @@
     const notes = h("div", { class: "tl-notes" });
     const todayBtn = h("button", { class: "btn", type: "button", text: t("timeline.today"), onClick: () => centerToday(true) });
     const legend = h("div", { class: "tl-legend", "aria-hidden": "true" },
-      ["in_progress", "done", "on_hold", "not_started"].map((s) =>
+      ["in_progress", "done", "on_hold"].map((s) =>
         h("span", { class: "tl-legend-item" }, h("span", { class: "tl-swatch st-" + s }), t("status." + s))));
     const section = h("section", { class: "dash-section tl-section", "aria-label": t("timeline.title") },
       h("div", { class: "tl-head" },
@@ -71,7 +76,7 @@
 
     function bar(entry, s, cls, href) {
       const el = h("a", {
-        class: "tl-bar st-" + entry.status + cls + (s.open ? " is-open" : "") + (s.clipL ? " clip-l" : "") + (s.clipR ? " clip-r" : ""),
+        class: "tl-bar st-" + look(entry.status) + cls + (s.open ? " is-open" : "") + (s.clipL ? " clip-l" : "") + (s.clipR ? " clip-r" : ""),
         style: "grid-column:" + (s.first + 2) + " / " + (s.last + 3),
         href, tabindex: "-1", "aria-hidden": "true", title: barTitle(entry, s),
       });
@@ -100,7 +105,7 @@
           const is = span(it, state.from, days());
           rows.push(h("div", { class: "tl-row tl-item-row" },
             h("div", { class: "tl-label tl-item-label" },
-              h("span", { class: "tl-dot st-" + it.status, "aria-hidden": "true" }),
+              h("span", { class: "tl-dot st-" + look(it.status), "aria-hidden": "true" }),
               h("a", { class: "tl-name", href },
                 h("span", { class: "tl-title", text: it.text }),
                 h("span", { class: "visually-hidden", text: " (" + t("status." + it.status) + ")" }))),

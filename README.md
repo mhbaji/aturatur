@@ -4,7 +4,7 @@ Aplikasi manajemen proyek kanban (ala Trello) yang berjalan lokal.
 Frontend HTML/CSS/JS, backend Go, database SQLite, jendela WebView.
 Brief lengkap: `../BRIEF-Aplikasi-Manajemen-Proyek.md`.
 
-**Status: versi 1.2.0 (fase 0–16 selesai).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
+**Status: versi 1.2.1 (fase 0–16 selesai).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
 Klik kartu untuk membuka **detail kartu**: judul, label berwarna (per board), tenggat, deskripsi, dan checklist
 dengan progres. Kartu di papan menampilkan label, tenggat (merah bila lewat), dan progres checklist.
 Fase 4 menambah: **pencarian kartu** per board (judul, deskripsi, item checklist; tombol `/`), pintasan keyboard
@@ -55,6 +55,7 @@ selalu alamat yang tersimpan di database, bukan kiriman dari halaman. File yang 
 .ps1 .msi .scr .js .vbs .lnk .hta .reg .jar .com .dll ...`, termasuk ekstensi ganda) ditolak. Maks. 20 link per item;
 duplikat item/checklist ikut menyalin link-nya. Path relatif tidak diterima (browser tidak memberi path asli file, jadi
 tempel path dari Explorer: Shift+klik kanan → "Copy as path"). Ada migrasi `0005_item_links.sql`.
+Versi 1.2.1: di timeline dasbor, kartu atau item yang punya tanggal mulai **atau** tenggat (salah satu saja, juga yang mulainya masih di depan) selalu tampil biru, tidak lagi abu-abu; status aslinya tetap ada di tooltip.
 Pakai aplikasi ±1 minggu untuk proyek nyata, lalu catat keluhan. Sisa ide ada di BRIEF bagian 5 (tahap 2 dan 3).
 
 ## Prasyarat (Windows)
