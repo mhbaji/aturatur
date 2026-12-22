@@ -1480,7 +1480,9 @@ func TestActivityLog(t *testing.T) {
 	k, _ := s.CreateChecklist(ctx, c.ID, "Persiapan")
 	it, _ := s.CreateItem(ctx, k.ID, "A")
 	title := "K baru"
-	s.UpdateCard(ctx, c.ID, store.CardPatch{Title: &title, Done: &yes})
+	// separate calls: the triggers of one UPDATE fire in no promised order
+	s.UpdateCard(ctx, c.ID, store.CardPatch{Title: &title})
+	s.UpdateCard(ctx, c.ID, store.CardPatch{Done: &yes})
 	s.UpdateItem(ctx, it.ID, store.ItemPatch{Done: &yes})
 	if _, err := s.AddItemLink(ctx, it.ID, `C:\Dok\a.docx`, ""); err != nil {
 		t.Fatal(err)
