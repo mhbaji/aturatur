@@ -254,13 +254,30 @@
     lists.append(addListWrap);
     window.dnd.attachBoard(lists);
 
+    // Activity log of the board: hidden until the button is pressed, loaded fresh each time.
+    const boardLog = window.createActivityLog({ url: "/api/boards/" + board.id + "/activity", showContext: true });
+    const logPanel = h("section", { class: "board-log", hidden: true, "aria-label": t("log.title") },
+      h("h3", { class: "board-log-title", text: t("log.title") }), boardLog.el);
+    const logBtn = h("button", {
+      class: "btn", type: "button", "aria-expanded": "false", text: t("log.show"),
+      onClick: () => {
+        const open = logPanel.hidden;
+        logPanel.hidden = !open;
+        logBtn.setAttribute("aria-expanded", open ? "true" : "false");
+        logBtn.textContent = open ? t("log.hide") : t("log.show");
+        if (open) { boardLog.reload(); logPanel.scrollIntoView({ block: "nearest" }); }
+      },
+    });
+
     view.replaceChildren(
       h("div", { class: "board-head" },
         h("a", { class: "back-link", href: "#/", text: t("boards.back") }),
         title,
         window.createSearch(ctx),
+        logBtn,
         remove),
-      lists);
+      lists,
+      logPanel);
 
     // Coming from a dashboard deadline: open that card, then drop it from the address
     // so a refresh or "back" does not reopen it.

@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"strconv"
 
 	"aturatur/internal/position"
 )
@@ -99,6 +100,10 @@ func (s *Store) DuplicateChecklist(ctx context.Context, id int64, title *string)
 	if err != nil {
 		return Checklist{}, err
 	}
+	// one summary line instead of one line per copied item and link
+	if err := muteLog(ctx, tx, true); err != nil {
+		return Checklist{}, err
+	}
 	k := Checklist{Items: []CheckItem{}}
 	if err := tx.QueryRowContext(ctx,
 		`INSERT INTO checklists (card_id, title, position) VALUES (?, ?, ?)
@@ -117,6 +122,16 @@ func (s *Store) DuplicateChecklist(ctx context.Context, id int64, title *string)
 			return Checklist{}, err
 		}
 		k.Items = append(k.Items, it)
+	}
+	if err := muteLog(ctx, tx, false); err != nil {
+		return Checklist{}, err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO activity_log (board_id, card_id, action, subject, detail, context)
+		 SELECT l.board_id, c.id, 'checklist_duplicated', ?, ?, c.title
+		   FROM cards c JOIN lists l ON l.id = c.list_id WHERE c.id = ?`,
+		k.Title, origTitle+"\x1f"+strconv.Itoa(len(k.Items)), cardID); err != nil {
+		return Checklist{}, err
 	}
 	return k, tx.Commit()
 }

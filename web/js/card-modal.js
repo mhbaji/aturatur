@@ -603,6 +603,23 @@
       }),
     });
 
+    // ---------- activity log (last section, hidden until asked for) ----------
+    const cardLog = window.createActivityLog({ url: "/api/cards/" + card.id + "/activity", showContext: false });
+    const logCaret = h("span", { "aria-hidden": "true", text: "▸" });
+    const logBox = h("div", { class: "log-box", hidden: true }, cardLog.el);
+    const logToggle = h("button", {
+      class: "section-toggle", type: "button", "aria-expanded": "false",
+      onClick: () => {
+        const open = logBox.hidden; // about to open
+        logBox.hidden = !open;
+        logToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        logCaret.textContent = open ? "▾" : "▸";
+        if (open) cardLog.reload(); // always fresh: things changed since it was last shown
+      },
+    }, t("modal.log"), " ", logCaret);
+    const logSection = h("section", { class: "modal-section modal-log" },
+      h("h3", { class: "modal-section-title" }, logToggle), logBox);
+
     const body = h("div", { class: "modal-body" },
       header,
       h("section", { class: "modal-section" },
@@ -612,6 +629,7 @@
       section("modal.description", descriptionEditor.el),
       section("modal.attachments", attachmentsBox),
       section("modal.checklists", checklistsBox, addChecklist),
+      logSection,
       h("footer", { class: "modal-footer" }, moveBtn, deleteBtn));
 
     const dialog = h("dialog", { class: "dialog card-modal", "aria-label": card.title }, body);

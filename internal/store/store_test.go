@@ -1454,3 +1454,138 @@ func TestItemLinks(t *testing.T) {
 		t.Fatalf("link must go with its item: %v", err)
 	}
 }
+
+func TestActivityLog(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	yes := true
+	actions := func(page store.ActivityPage) []string {
+		out := []string{}
+		for i := len(page.Items) - 1; i >= 0; i-- { // oldest first reads like a story
+			out = append(out, page.Items[i].Action)
+		}
+		return out
+	}
+
+	b, _ := s.CreateBoard(ctx, "B")
+	b2, _ := s.CreateBoard(ctx, "B2")
+	l, _ := s.CreateList(ctx, b.ID, "L")
+	l2, _ := s.CreateList(ctx, b.ID, "L2")
+	lo, _ := s.CreateList(ctx, b2.ID, "Lain")
+	c, _ := s.CreateCard(ctx, l.ID, "K")
+	if got := actions(mustBoardActivity(t, s, b.ID)); !eq(got, []string{"board_created", "list_created", "list_created", "card_created"}) {
+		t.Fatalf("setup: %v", got)
+	}
+
+	k, _ := s.CreateChecklist(ctx, c.ID, "Persiapan")
+	it, _ := s.CreateItem(ctx, k.ID, "A")
+	title := "K baru"
+	s.UpdateCard(ctx, c.ID, store.CardPatch{Title: &title, Done: &yes})
+	s.UpdateItem(ctx, it.ID, store.ItemPatch{Done: &yes})
+	if _, err := s.AddItemLink(ctx, it.ID, `C:\Dok\a.docx`, ""); err != nil {
+		t.Fatal(err)
+	}
+
+	card := mustCardActivity(t, s, c.ID)
+	want := []string{"card_created", "checklist_created", "item_created", "card_renamed", "card_done", "item_done", "link_added"}
+	if got := actions(card); !eq(got, want) {
+		t.Fatalf("card log: %v, want %v", got, want)
+	}
+	if last := card.Items[0]; last.Subject != "a.docx" || last.Context != "K baru" || last.CardID == nil || *last.CardID != c.ID {
+		t.Fatalf("newest line: %+v", last)
+	}
+	if card.HasMore {
+		t.Fatal("has_more")
+	}
+
+	// reordering inside a list writes nothing; a move to another list does
+	before := len(mustBoardActivity(t, s, b.ID).Items)
+	if _, err := s.MoveCard(ctx, c.ID, store.MoveCardInput{ListID: l.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(mustBoardActivity(t, s, b.ID).Items); n != before {
+		t.Fatalf("same-list move logged: %d -> %d", before, n)
+	}
+	if _, err := s.MoveCard(ctx, c.ID, store.MoveCardInput{ListID: l2.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if first := mustBoardActivity(t, s, b.ID).Items[0]; first.Action != "card_moved" || first.Detail != "L\x1fL2" {
+		t.Fatalf("move line: %+v", first)
+	}
+
+	// a transfer shows on both boards, and the label remap stays silent
+	lab, _ := s.CreateLabel(ctx, b.ID, store.LabelInput{Name: "Penting", Color: "#ff0000"})
+	if err := s.AttachLabel(ctx, c.ID, lab.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.TransferCard(ctx, c.ID, store.TransferCardInput{ListID: lo.ID, Place: store.PlaceBottom}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []int64{b.ID, b2.ID} {
+		if first := mustBoardActivity(t, s, id).Items[0]; first.Action != "card_transferred" || first.Detail != "B\x1fL2\x1fB2\x1fLain" {
+			t.Fatalf("board %d first line: %+v", id, first)
+		}
+	}
+	cardLog := actions(mustCardActivity(t, s, c.ID))
+	if cardLog[len(cardLog)-1] != "card_transferred" || cardLog[len(cardLog)-2] != "label_added" {
+		t.Fatalf("label remap must not be logged: %v", cardLog)
+	}
+
+	// duplicating a checklist with many items is one line
+	for i := 0; i < 30; i++ {
+		s.CreateItem(ctx, k.ID, "x")
+	}
+	s.DuplicateChecklist(ctx, k.ID, nil)
+	last := mustCardActivity(t, s, c.ID).Items[0]
+	if last.Action != "checklist_duplicated" || last.Subject != "Persiapan (salinan)" && last.Subject != "Persiapan" || !strings.HasSuffix(last.Detail, "\x1f31") {
+		t.Fatalf("duplicate line: %+v", last)
+	}
+
+	// paging: newest first, `before` continues where the page ended
+	all := mustBoardActivity(t, s, b2.ID)
+	p1, err := s.CardActivity(ctx, c.ID, 5, 0)
+	if err != nil || len(p1.Items) != 5 || !p1.HasMore {
+		t.Fatalf("page 1: %+v %v", p1, err)
+	}
+	p2, err := s.CardActivity(ctx, c.ID, 5, p1.Items[4].ID)
+	if err != nil || len(p2.Items) == 0 || p2.Items[0].ID >= p1.Items[4].ID {
+		t.Fatalf("page 2: %+v %v", p2, err)
+	}
+	_ = all
+
+	// deleting the card leaves one line on the board and nothing for the children
+	if err := s.DeleteCard(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if first := mustBoardActivity(t, s, b2.ID).Items[0]; first.Action != "card_deleted" || first.CardID != nil {
+		t.Fatalf("delete line: %+v", first)
+	}
+	if _, err := s.CardActivity(ctx, c.ID, 0, 0); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("log of a deleted card: %v", err)
+	}
+	if _, err := s.BoardActivity(ctx, 9999, 0, 0); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("missing board: %v", err)
+	}
+	// deleting a board removes its log
+	if err := s.DeleteBoard(ctx, b2.ID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func mustBoardActivity(t *testing.T, s *store.Store, id int64) store.ActivityPage {
+	t.Helper()
+	p, err := s.BoardActivity(context.Background(), id, 200, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+func mustCardActivity(t *testing.T, s *store.Store, id int64) store.ActivityPage {
+	t.Helper()
+	p, err := s.CardActivity(context.Background(), id, 200, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}

@@ -31,6 +31,8 @@ func (d Deps) registerDetailAPI(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/items/{id}", d.deleteItem)
 	mux.HandleFunc("POST /api/items/{id}/duplicate", d.duplicateItem)
 	mux.HandleFunc("POST /api/items/{id}/move", d.moveItem)
+	mux.HandleFunc("GET /api/boards/{id}/activity", d.boardActivity)
+	mux.HandleFunc("GET /api/cards/{id}/activity", d.cardActivity)
 	mux.HandleFunc("POST /api/items/{id}/links", d.addItemLink)
 	mux.HandleFunc("DELETE /api/item-links/{id}", d.deleteItemLink)
 	mux.HandleFunc("POST /api/item-links/{id}/open", d.openItemLink)
@@ -369,4 +371,62 @@ func (d Deps) openItemLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// activityParams reads ?limit= (default and maximum are the store's) and ?before=<id>.
+func activityParams(w http.ResponseWriter, r *http.Request) (limit int, before int64, ok bool) {
+	q := r.URL.Query()
+	if raw := q.Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n <= 0 {
+			WriteError(w, http.StatusBadRequest, "invalid_limit")
+			return 0, 0, false
+		}
+		limit = n
+	}
+	if raw := q.Get("before"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n <= 0 {
+			WriteError(w, http.StatusBadRequest, "invalid_id")
+			return 0, 0, false
+		}
+		before = n
+	}
+	return limit, before, true
+}
+
+// GET /api/boards/{id}/activity?limit=50&before=<id> -> {"items":[...newest first],"has_more":bool}
+func (d Deps) boardActivity(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	limit, before, ok := activityParams(w, r)
+	if !ok {
+		return
+	}
+	page, err := d.Store.BoardActivity(r.Context(), id, limit, before)
+	if err != nil {
+		fail(w, err, "board_not_found")
+		return
+	}
+	WriteJSON(w, http.StatusOK, page)
+}
+
+// GET /api/cards/{id}/activity?limit=50&before=<id>
+func (d Deps) cardActivity(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r)
+	if !ok {
+		return
+	}
+	limit, before, ok := activityParams(w, r)
+	if !ok {
+		return
+	}
+	page, err := d.Store.CardActivity(r.Context(), id, limit, before)
+	if err != nil {
+		fail(w, err, "card_not_found")
+		return
+	}
+	WriteJSON(w, http.StatusOK, page)
 }

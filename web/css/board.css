@@ -406,3 +406,16 @@ a.attach-name:hover, .link-btn:hover { text-decoration: underline; }
 .item-link-chip:hover .item-link-del, .item-link-chip:focus-within .item-link-del { visibility: visible; }
 .item-link-form { display: flex; gap: 6px; margin-top: 4px; align-items: center; }
 .item-link-input { flex: 1; min-width: 0; padding: 4px 8px; font: inherit; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; }
+
+/* activity log (board panel and card modal) */
+.board-log { margin-top: 16px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.board-log[hidden], .log-box[hidden], .log-empty[hidden], .log-more[hidden] { display: none; }
+.board-log-title { margin: 0 0 8px; font-size: 14px; }
+.board-log .log-list { max-height: 40vh; overflow-y: auto; }
+.modal-log .log-list { max-height: 260px; overflow-y: auto; }
+.log-list { margin: 0; padding: 0; list-style: none; }
+.log-line { display: flex; gap: 12px; padding: 4px 0; font-size: 13px; border-bottom: 1px solid var(--border); }
+.log-line:last-child { border-bottom: 0; }
+.log-time { flex: none; width: 112px; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.log-text { min-width: 0; overflow-wrap: anywhere; }
+.log-more { margin-top: 8px; }

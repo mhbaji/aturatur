@@ -4,7 +4,7 @@ Aplikasi manajemen proyek kanban (ala Trello) yang berjalan lokal.
 Frontend HTML/CSS/JS, backend Go, database SQLite, jendela WebView.
 Brief lengkap: `../BRIEF-Aplikasi-Manajemen-Proyek.md`.
 
-**Status: versi 1.2.1 (fase 0–16 selesai).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
+**Status: versi 1.3.0 (fase 0–17 selesai).** Multi-board; list dan kartu bisa ditambah, diubah, dihapus, dan dipindah dengan drag & drop.
 Klik kartu untuk membuka **detail kartu**: judul, label berwarna (per board), tenggat, deskripsi, dan checklist
 dengan progres. Kartu di papan menampilkan label, tenggat (merah bila lewat), dan progres checklist.
 Fase 4 menambah: **pencarian kartu** per board (judul, deskripsi, item checklist; tombol `/`), pintasan keyboard
@@ -56,6 +56,13 @@ selalu alamat yang tersimpan di database, bukan kiriman dari halaman. File yang 
 duplikat item/checklist ikut menyalin link-nya. Path relatif tidak diterima (browser tidak memberi path asli file, jadi
 tempel path dari Explorer: Shift+klik kanan → "Copy as path"). Ada migrasi `0005_item_links.sql`.
 Versi 1.2.1: di timeline dasbor, kartu atau item yang punya tanggal mulai **atau** tenggat (salah satu saja, juga yang mulainya masih di depan) selalu tampil biru, tidak lagi abu-abu; status aslinya tetap ada di tooltip.
+Fase 17: **log kegiatan**. Tombol "Log" di header board menampilkan apa saja yang terjadi di board itu (board, daftar,
+kartu, label, checklist, item, link, lampiran; kartu yang pindah dari/ke board lain muncul di kedua board). Di dalam kartu, bagian
+"Log kegiatan ▸" paling bawah menampilkan riwayat kartu itu saja. Keduanya tersembunyi secara default dan dimuat ulang tiap
+dibuka; terbaru di atas, 50 baris per halaman ("Muat lebih banyak"). Log ditulis oleh *trigger* SQLite (migrasi `0006_activity_log.sql`),
+jadi semua jalur perubahan tercatat tanpa mengubah tiap fungsi. Yang dicatat hanya kejadian, bukan isi (deskripsi cukup
+"diubah"). Urutan kartu/item di dalam satu daftar tidak dicatat. Menghapus kartu/daftar mencatat satu baris, bukan satu per isi;
+menghapus board ikut menghapus lognya. Menyalin checklist dicatat satu baris.
 Pakai aplikasi ±1 minggu untuk proyek nyata, lalu catat keluhan. Sisa ide ada di BRIEF bagian 5 (tahap 2 dan 3).
 
 ## Prasyarat (Windows)

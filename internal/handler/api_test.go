@@ -1015,3 +1015,58 @@ func TestItemLinkEndpoints(t *testing.T) {
 		t.Fatalf("no opener: %d %s", rec.Code, rec.Body)
 	}
 }
+
+type activityFake struct {
+	fakeStore
+	id, before int64
+	limit      int
+	err        error
+	which      string
+}
+
+func (f *activityFake) BoardActivity(_ context.Context, id int64, limit int, before int64) (store.ActivityPage, error) {
+	f.which, f.id, f.limit, f.before = "board", id, limit, before
+	return store.ActivityPage{Items: []store.Activity{{ID: 5, Action: "card_created", Subject: "K"}}, HasMore: true}, f.err
+}
+
+func (f *activityFake) CardActivity(_ context.Context, id int64, limit int, before int64) (store.ActivityPage, error) {
+	f.which, f.id, f.limit, f.before = "card", id, limit, before
+	return store.ActivityPage{Items: []store.Activity{}}, f.err
+}
+
+func TestActivityEndpoints(t *testing.T) {
+	f := &activityFake{}
+	h := New(Deps{DB: fakeDB{}, Store: f, Web: fstest.MapFS{"index.html": {Data: []byte("x")}}})
+
+	rec := do(h, "GET", "/api/boards/3/activity?limit=20&before=90", "")
+	if rec.Code != http.StatusOK || f.which != "board" || f.id != 3 || f.limit != 20 || f.before != 90 ||
+		!strings.Contains(rec.Body.String(), `"has_more":true`) || !strings.Contains(rec.Body.String(), `"action":"card_created"`) {
+		t.Fatalf("board: %d %s %+v", rec.Code, rec.Body, f)
+	}
+	rec = do(h, "GET", "/api/cards/8/activity", "")
+	if rec.Code != http.StatusOK || f.which != "card" || f.id != 8 || f.limit != 0 || f.before != 0 || !strings.Contains(rec.Body.String(), `"items":[]`) {
+		t.Fatalf("card: %d %s %+v", rec.Code, rec.Body, f)
+	}
+	for _, u := range []string{"/api/boards/x/activity", "/api/boards/0/activity"} {
+		if rec := do(h, "GET", u, ""); rec.Code != http.StatusBadRequest || errCode(t, rec) != "invalid_id" {
+			t.Fatalf("%s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+	for _, u := range []string{"/api/boards/3/activity?limit=0", "/api/boards/3/activity?limit=abc", "/api/cards/3/activity?limit=-1"} {
+		if rec := do(h, "GET", u, ""); rec.Code != http.StatusBadRequest || errCode(t, rec) != "invalid_limit" {
+			t.Fatalf("%s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+	for _, u := range []string{"/api/boards/3/activity?before=0", "/api/cards/3/activity?before=x"} {
+		if rec := do(h, "GET", u, ""); rec.Code != http.StatusBadRequest || errCode(t, rec) != "invalid_id" {
+			t.Fatalf("%s: %d %s", u, rec.Code, rec.Body)
+		}
+	}
+	f.err = store.ErrNotFound
+	if rec := do(h, "GET", "/api/boards/3/activity", ""); rec.Code != http.StatusNotFound || errCode(t, rec) != "board_not_found" {
+		t.Fatalf("board 404: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(h, "GET", "/api/cards/3/activity", ""); rec.Code != http.StatusNotFound || errCode(t, rec) != "card_not_found" {
+		t.Fatalf("card 404: %d %s", rec.Code, rec.Body)
+	}
+}

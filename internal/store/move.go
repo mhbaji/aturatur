@@ -272,7 +272,14 @@ func (s *Store) TransferCard(ctx context.Context, id int64, in TransferCardInput
 
 	out := TransferResult{BoardChanged: fromBoard != toBoard}
 	if out.BoardChanged {
+		// the label remap deletes and re-inserts card_labels: keep that out of the log
+		if err = muteLog(ctx, tx, true); err != nil {
+			return TransferResult{}, err
+		}
 		if out.LabelsCreated, err = remapLabels(ctx, tx, id, toBoard); err != nil {
+			return TransferResult{}, err
+		}
+		if err = muteLog(ctx, tx, false); err != nil {
 			return TransferResult{}, err
 		}
 	}

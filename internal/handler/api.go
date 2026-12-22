@@ -49,6 +49,8 @@ type Store interface {
 	AddItemLink(ctx context.Context, itemID int64, raw, title string) (store.ItemLink, error)
 	GetItemLink(ctx context.Context, id int64) (store.ItemLink, error)
 	DeleteItemLink(ctx context.Context, id int64) error
+	BoardActivity(ctx context.Context, boardID int64, limit int, before int64) (store.ActivityPage, error)
+	CardActivity(ctx context.Context, cardID int64, limit int, before int64) (store.ActivityPage, error)
 	DuplicateChecklist(ctx context.Context, id int64, title *string) (store.Checklist, error)
 
 	SearchCards(ctx context.Context, boardID int64, q string) ([]store.SearchHit, error)
